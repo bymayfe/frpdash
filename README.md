@@ -159,6 +159,8 @@ Logs: `journalctl -u frpdash-server` / `journalctl -u frpdash-agent` (frps/frpc 
   unused pairing code.
 - On the frps side, only clients granted access in the panel (`allowUsers`) can reach private services.
 
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
 ## Building from source
 
 Requires Go 1.26+.

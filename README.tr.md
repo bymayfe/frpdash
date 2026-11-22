@@ -158,6 +158,8 @@ Bayraklar için `frpdash <komut> -h`. Varsayılan dizinler: sunucu `/var/lib/frp
   bir eşleştirme koduyla indirilebilir.
 - Private servislere frps tarafında yalnızca panelde yetki verilen client'ler (`allowUsers`) bağlanabilir.
 
+Güvenlik açığı bildirmek için [SECURITY.md](SECURITY.md) dosyasına bakın.
+
 ## Kaynaktan derleme
 
 Go 1.26+ gerekir.
