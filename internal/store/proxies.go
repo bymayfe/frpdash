@@ -122,6 +122,25 @@ func (r *ProxyRepo) ListByClient(ctx context.Context, clientID int64) ([]Proxy, 
 	return out, rows.Err()
 }
 
+// ListAllByClient returns every client's proxies in one query, grouped by
+// client ID and ordered by name within each client.
+func (r *ProxyRepo) ListAllByClient(ctx context.Context) (map[int64][]Proxy, error) {
+	rows, err := r.q.QueryContext(ctx, `SELECT `+proxyCols+` FROM proxies ORDER BY client_id, name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]Proxy{}
+	for rows.Next() {
+		p, err := scanProxy(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[p.ClientID] = append(out[p.ClientID], p)
+	}
+	return out, rows.Err()
+}
+
 // Delete removes a proxy and its visitor grants.
 func (r *ProxyRepo) Delete(ctx context.Context, id int64) error {
 	return rowsAffectedOrNotFound(r.q.ExecContext(ctx, `DELETE FROM proxies WHERE id = ?`, id))

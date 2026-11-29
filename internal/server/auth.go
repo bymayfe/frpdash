@@ -47,6 +47,7 @@ type SessionStore interface {
 	Create(ctx context.Context, tokenHash string, userID int64, expires time.Time) error
 	UserID(ctx context.Context, tokenHash string) (int64, error)
 	Delete(ctx context.Context, tokenHash string) error
+	DeleteForUser(ctx context.Context, userID int64) error
 }
 
 // SessionTTL is how long a panel login lasts.
@@ -138,11 +139,20 @@ func (s *AuthService) SetPassword(ctx context.Context, username, password string
 	if err != nil {
 		return err
 	}
-	err = s.users.UpdatePasswordHash(ctx, NormalizeUsername(username), hash)
+	name := NormalizeUsername(username)
+	err = s.users.UpdatePasswordHash(ctx, name, hash)
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrUserNotFound
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	// A new password ends every login made with the old one.
+	u, err := s.users.FindByUsername(ctx, name)
+	if err != nil {
+		return err
+	}
+	return s.sessions.DeleteForUser(ctx, u.ID)
 }
 
 func (s *AuthService) hash(password string) (string, error) {

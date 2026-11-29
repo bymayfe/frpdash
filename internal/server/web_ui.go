@@ -49,12 +49,13 @@ type UI struct {
 	cfg      UIConfig
 	log      *slog.Logger
 	pages    map[string]*template.Template
+	limiter  *loginLimiter
 }
 
 // NewUI parses the embedded templates and builds the UI.
 func NewUI(a *AuthService, f *FleetService, p Presence, frps ProcessStatus, cfg UIConfig, log *slog.Logger) (*UI, error) {
 	u := &UI{auth: a, fleet: f, presence: p, frps: frps, cfg: cfg, log: log.With("component", "ui"),
-		pages: map[string]*template.Template{}}
+		pages: map[string]*template.Template{}, limiter: newLoginLimiter()}
 	for _, name := range []string{"login", "clients", "client-new", "pair", "client", "settings"} {
 		t, err := parsePage(name)
 		if err != nil {
@@ -69,7 +70,7 @@ func NewUI(a *AuthService, f *FleetService, p Presence, frps ProcessStatus, cfg 
 func (u *UI) Handler() http.Handler {
 	static, _ := fs.Sub(assets.Static, "static") // embedded path: cannot fail
 	mux := http.NewServeMux()
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	mux.Handle("GET /static/", staticHandler(static))
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("GET /login", u.loginPage)
 	mux.HandleFunc("POST /login", u.login)
@@ -213,15 +214,23 @@ func (u *UI) loginPage(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (u *UI) login(w http.ResponseWriter, r *http.Request) {
+	key := loginKey(r)
+	if u.limiter.blocked(key) {
+		u.log.Warn("login rate limited", "username", truncate(r.FormValue("username"), 64))
+		u.render(w, "login", "base", http.StatusTooManyRequests, &pageData{Error: "Invalid username or password."})
+		return
+	}
 	user, err := u.auth.Authenticate(r.Context(), r.FormValue("username"), r.FormValue("password"))
 	if err != nil {
 		if !errors.Is(err, ErrInvalidCredentials) {
 			u.log.Error("login", "err", err)
 		}
-		u.log.Warn("failed login", "username", r.FormValue("username"))
+		u.limiter.fail(key)
+		u.log.Warn("failed login", "username", truncate(r.FormValue("username"), 64))
 		u.render(w, "login", "base", http.StatusUnauthorized, &pageData{Error: "Invalid username or password."})
 		return
 	}
+	u.limiter.reset(key)
 	token, expires, err := u.auth.StartSession(r.Context(), user.ID)
 	if err != nil {
 		u.fail(w, r, err, nil)
@@ -252,13 +261,13 @@ func (u *UI) loadClients(ctx context.Context) ([]clientView, error) {
 	if err != nil {
 		return nil, err
 	}
+	byClient, err := u.fleet.AllProxies(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]clientView, 0, len(cs))
 	for _, c := range cs {
-		ps, err := u.fleet.Proxies(ctx, c.ID)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, clientView{Client: c, Online: u.presence.Online(c.ID), ProxyCount: len(ps)})
+		out = append(out, clientView{Client: c, Online: u.presence.Online(c.ID), ProxyCount: len(byClient[c.ID])})
 	}
 	return out, nil
 }

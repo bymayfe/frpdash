@@ -98,7 +98,8 @@ func (s *Server) Run(ctx context.Context) error {
 	panel.Set(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "frpdash is starting; reload in a few seconds.", http.StatusServiceUnavailable)
 	}))
-	uiSrv := &http.Server{Addr: s.cfg.UIAddr, Handler: panel, ReadHeaderTimeout: 10 * time.Second}
+	uiSrv := &http.Server{Addr: s.cfg.UIAddr, Handler: panel, ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout: 30 * time.Second, IdleTimeout: 120 * time.Second}
 
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return serve(gctx, uiSrv, uiSrv.ListenAndServe) })
@@ -169,7 +170,8 @@ func (s *Server) start(ctx context.Context, g *errgroup.Group, panel *swapHandle
 		return err
 	}
 	agentSrv := &http.Server{Addr: s.cfg.AgentAddr, Handler: hub.Handler(), ReadHeaderTimeout: 10 * time.Second,
-		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert.TLS}, MinVersion: tls.VersionTLS13}}
+		IdleTimeout: 120 * time.Second, // no Read/WriteTimeout: agent WebSockets and binary downloads are long-lived
+		TLSConfig:   &tls.Config{Certificates: []tls.Certificate{cert.TLS}, MinVersion: tls.VersionTLS13}}
 
 	s.log.Info("frpdash server starting", "panel", "http://"+s.cfg.UIAddr, "agents", s.cfg.AgentAddr,
 		"public_host", host, "fingerprint", cert.Fingerprint)

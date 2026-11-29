@@ -308,6 +308,11 @@ func (s *FleetService) Proxy(ctx context.Context, id int64) (store.Proxy, error)
 	return s.db.Repos().Proxies.Get(ctx, id)
 }
 
+// AllProxies returns every client's services grouped by client ID.
+func (s *FleetService) AllProxies(ctx context.Context) (map[int64][]store.Proxy, error) {
+	return s.db.Repos().Proxies.ListAllByClient(ctx)
+}
+
 // Proxies returns a client's services.
 func (s *FleetService) Proxies(ctx context.Context, clientID int64) ([]store.Proxy, error) {
 	return s.db.Repos().Proxies.ListByClient(ctx, clientID)

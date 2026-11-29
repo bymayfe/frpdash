@@ -35,6 +35,12 @@ func (r *SessionRepo) Delete(ctx context.Context, tokenHash string) error {
 	return err
 }
 
+// DeleteForUser ends every session of a user.
+func (r *SessionRepo) DeleteForUser(ctx context.Context, userID int64) error {
+	_, err := r.q.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID)
+	return err
+}
+
 // PurgeExpired deletes expired sessions.
 func (r *SessionRepo) PurgeExpired(ctx context.Context) error {
 	_, err := r.q.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, r.unixNow())

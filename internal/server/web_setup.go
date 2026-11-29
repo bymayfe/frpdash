@@ -62,7 +62,7 @@ type setupData struct {
 func (s *Setup) Handler() http.Handler {
 	static, _ := fs.Sub(assets.Static, "static") // embedded path: cannot fail
 	mux := http.NewServeMux()
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	mux.Handle("GET /static/", staticHandler(static))
 	mux.HandleFunc("GET /{$}", s.form)
 	mux.HandleFunc("POST /setup", s.submit)
 	mux.HandleFunc("/", s.elsewhere)
