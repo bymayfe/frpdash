@@ -13,6 +13,8 @@ istemcilerini **yapılandırma dosyalarını elle düzenlemeden** tek bir paneld
   yalnızca yetki verilen client'ler visitor olarak erişir)
 - Port çakışması kontrolü: frpdash'in, diğer servislerin ya da VDS'teki başka programların kullandığı portlar reddedilir
 - Güvenlik duvarı servisleri takip eder: yalnızca kullanılan portlar açık
+- Servisler yerinde düzenlenir; bir private servis birden çok client'e açılabilir
+- Client makinenin sahibi tünellerini orada `sudo frpdash` ile kapatabilir; panel geri açamaz
 - Online/offline durumu, panelde yapılan değişiklik saniyeler içinde agent'a gider
 - Domain gerektirmez: agent bağlantısı self-signed TLS + sertifika parmak izi sabitleme ile korunur
 
@@ -133,6 +135,8 @@ Client sayfasında **Add service**:
   Erişim: `VDS_IP:port`.
 - **private**: stcp. VDS'te port açılmaz. Erişecek client'i seç ve onun makinesinde kullanılacak yerel portu
   yaz; o client'te `127.0.0.1:<port>` servise bağlanır.
+
+**Edit** ile servisin adını, adresini ya da portlarını sonradan değiştirebilirsin; verilen erişimler kalır.
 
 ### 4. Makinenin kendisinden kapatma
 

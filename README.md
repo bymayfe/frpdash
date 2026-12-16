@@ -13,6 +13,8 @@ configures and monitors `frps` on your server and the `frpc` clients on machines
   never exposed to the internet, reachable only by clients granted access as visitors)
 - Port conflict checks: ports already used by frpdash, by other services or by other programs on the VDS are refused
 - The firewall follows the services: only the ports in use are open
+- Services can be edited in place; a private service can be shared with several clients
+- Whoever owns a client machine can turn its tunnels off there with `sudo frpdash`; the panel cannot turn them back on
 - Online/offline status; changes made in the panel reach the agent within seconds
 - No domain needed: the agent connection uses self-signed TLS with certificate fingerprint pinning
 
@@ -134,6 +136,8 @@ On the client page, **Add service**:
   Reach it at `VDS_IP:port`.
 - **private**: stcp. No port is opened on the VDS. Pick the client that may access it and the local port to use on
   that machine; on that client, `127.0.0.1:<port>` connects to the service.
+
+**Edit** changes the name, address or ports of a service later; access that was granted stays.
 
 ### 4. Turning things off on the machine itself
 
