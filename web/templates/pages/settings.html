@@ -4,40 +4,41 @@
   {{ template "page-header" (dict "Title" "Settings") }}
 
 
-  <section class="card mb-6">
-    <dl class="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-[14rem_1fr]">
+  <section class="panel mb-6 px-4 py-5 sm:px-5">
+    <h2 class="section-title mb-4">Server</h2>
+    <dl class="grid grid-cols-1 gap-x-6 text-sm sm:grid-cols-[14rem_1fr] sm:gap-y-3 [&_dd]:mb-3 sm:[&_dd]:mb-0">
+      <dt class="muted">frps</dt>
+      <dd class="flex items-center gap-3">
+        {{ template "running-badge" .FRPSRunning }} <span class="muted">version {{ .FRPVersion }}</span>
+      </dd>
+
       <dt class="muted">VDS address</dt>
       <dd><code>{{ .PublicHost }}</code></dd>
 
-      <dt class="muted">frps bind port</dt>
-      <dd><code>{{ .Global.BindPort }}</code> <span class="muted">(tcp, and udp for kcp)</span></dd>
+      <dt class="muted">Tunnels (frps)</dt>
+      <dd>port <code>{{ .Global.BindPort }}</code> <span class="muted">tcp, and udp for kcp</span></dd>
 
-      <dt class="muted">Public port range</dt>
-      <dd><code>{{ .Global.PortRange.Min }}–{{ .Global.PortRange.Max }}</code></dd>
-
-      <dt class="muted">Client connections (agents)</dt>
+      <dt class="muted">Client connections</dt>
       <dd><code>{{ .AgentAddr }}</code></dd>
+
+      <dt class="muted">Automatic VDS ports</dt>
+      <dd>
+        <code>{{ .Global.PortRange.Min }}–{{ .Global.PortRange.Max }}</code>
+        <span class="muted">used when you leave a service's port empty</span>
+      </dd>
 
       <dt class="muted">Certificate fingerprint</dt>
       <dd><code class="break-all">{{ .Fingerprint }}</code></dd>
-
-      <dt class="muted">frps</dt>
-      <dd>{{ template "running-badge" .FRPSRunning }} <span class="muted">frp {{ .FRPVersion }}</span></dd>
     </dl>
-
-    <p class="muted mt-6 text-sm">
-      Open the frps bind port and the public range in the VDS firewall. Keep the panel port closed and reach it over
-      SSH.
-    </p>
   </section>
 
   {{ with .Firewall }}
-    <section class="card mb-6">
-      <h2 class="section-title">Firewall</h2>
+    <section class="panel mb-6 px-4 py-5 sm:px-5">
+      <h2 class="section-title mb-3">Firewall</h2>
       {{ template "firewall" . }}
 
 
-      <div class="mt-4 flex flex-wrap items-center gap-3">
+      <div class="mt-5 flex flex-wrap items-center gap-3">
         {{ if .Status.Supported }}
           <form method="post" action="/settings/firewall">
             <button class="btn {{ if .Err }}btn-primary{{ end }}">
@@ -55,11 +56,11 @@
   {{ end }}
 
   {{ if .FRPSLogs }}
-    <section class="card">
-      <h2 class="section-title">frps log</h2>
+    <section class="panel px-4 py-5 sm:px-5">
+      <h2 class="section-title mb-3">frps log</h2>
       {{/* Whitespace inside <pre> is shown as is, so Prettier must not indent it. */}}
       <!-- prettier-ignore -->
-      <pre class="code-block max-h-96 overflow-y-auto">{{ range .FRPSLogs }}{{ . }}
+      <pre class="code-block max-h-96 overflow-y-auto text-xs" tabindex="0">{{ range .FRPSLogs }}{{ . }}
 {{ end }}</pre>
     </section>
   {{ end }}

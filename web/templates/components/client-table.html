@@ -1,43 +1,81 @@
 {{/* The list of clients. Also served alone at /clients/table for the 5 s refresh.
-  Data: page data with .Clients ([]clientView).
+  Data: page data with .Clients ([]clientView), .OnlineCount and .PublicCount.
 */}}
 {{ define "client-table" }}
   {{ if .Clients }}
-    <table class="table">
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Status</th>
-          <th>Services</th>
-          <th>Config</th>
-          <th>Last seen</th>
-        </tr>
-      </thead>
-      <tbody>
-        {{ range .Clients }}
-          <tr>
-            <td><a class="font-medium" href="/clients/{{ .ID }}">{{ .Name }}</a></td>
-            <td>{{ template "status-badge" . }}</td>
-            <td>{{ .ProxyCount }}</td>
-            <td>{{ template "config-state" . }}</td>
-            <td>{{ template "last-seen" . }}</td>
-          </tr>
-        {{ end }}
-      </tbody>
-    </table>
+    <p class="muted mb-3 text-sm">
+      {{ .OnlineCount }} of {{ len .Clients }} online ·
+      {{ if .PublicCount }}
+        <span class="text-exposed">
+          {{ .PublicCount }} {{ if eq .PublicCount 1 }}port{{ else }}ports{{ end }} open to the internet
+        </span>
+      {{ else }}
+        nothing open to the internet
+      {{ end }}
+    </p>
+
+    <ul class="panel divide-y divide-line">
+      {{ range .Clients }}
+        <li
+          class="relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-2 px-4 py-4 hover:bg-sunken sm:grid-cols-[12rem_minmax(0,1fr)_9rem] sm:px-5"
+        >
+          <div class="min-w-0">
+            {{/* The link covers the whole row. */}}
+            <a class="font-semibold break-all text-ink after:absolute after:inset-0" href="/clients/{{ .ID }}">
+              {{- .Name -}}
+            </a>
+          </div>
+
+          <div class="col-span-2 row-start-2 sm:col-span-1 sm:row-start-auto">
+            {{ template "service-summary" .Proxies }}
+          </div>
+
+          <div class="text-right sm:text-left">
+            {{ template "status-badge" . }}
+            <div class="muted text-xs">{{ template "last-seen" . }}</div>
+            {{ if .Paired }}{{ template "config-state" . }}{{ end }}
+          </div>
+        </li>
+      {{ end }}
+    </ul>
   {{ else }}
-    {{ template "empty-state" (dict "Text" "No clients yet." "LinkHref" "/clients/new" "LinkLabel" "Add the first one.") }}
+    {{ template "empty-state" (dict
+      "Title" "No clients yet"
+      "Text" "A client is a machine behind your router, like a home PC. Add one to reach the programs running on it."
+      "LinkHref" "/clients/new"
+      "LinkLabel" "Add the first client")
+    }}
   {{ end }}
 {{ end }}
 
-{{/* Whether the client runs the latest config.
+{{/* A client's services in one line each: public ones with their VDS port.
+  Data: []store.Proxy.
+*/}}
+{{ define "service-summary" }}
+  {{ if . }}
+    <ul class="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+      {{ range . }}
+        <li class="flex items-center gap-2">
+          <span>{{ .Name }}</span>
+          {{ if eq .Mode "public" }}
+            <span class="text-exposed">public <code>:{{ .RemotePort }}</code></span>
+          {{ else }}
+            <span class="muted">private</span>
+          {{ end }}
+        </li>
+      {{ end }}
+    </ul>
+  {{ else }}
+    <span class="muted text-sm">No services</span>
+  {{ end }}
+{{ end }}
+
+{{/* Shown only while the client does not run the latest config.
   Data: a client (.AppliedRev, .DesiredRev).
 */}}
 {{ define "config-state" }}
-  {{ if eq .AppliedRev .DesiredRev }}
-    <span class="muted">up to date</span>
-  {{ else }}
-    <span class="text-amber-600 dark:text-amber-400">pending (rev {{ .AppliedRev }} → {{ .DesiredRev }})</span>
+  {{ if ne .AppliedRev .DesiredRev }}
+    <div class="text-xs text-wait">changes pending</div>
   {{ end }}
 {{ end }}
 
@@ -45,11 +83,12 @@
   Data: a client view (.Online, .LastSeenAt).
 */}}
 {{ define "last-seen" }}
-  {{ if .Online }}
-    now
-  {{ else if .LastSeenAt.IsZero }}
-    <span class="muted">never</span>
-  {{ else }}
-    {{ .LastSeenAt.Format "2006-01-02 15:04" }}
+  {{ if not .Online }}
+    {{ if .LastSeenAt.IsZero }}
+      never connected
+    {{ else }}
+      last seen
+      {{ .LastSeenAt.Format "2006-01-02 15:04" }}
+    {{ end }}
   {{ end }}
 {{ end }}

@@ -1,0 +1,27 @@
+{{/* One way to reach a service: where you connect, and the program it ends at.
+  Props (dict): Mode (public/private), From (machine or "the internet"), FromAddr, Via (label on the
+  line), To (machine), ToAddr.
+*/}}
+{{ define "route" }}
+  <div class="route">
+    <div class="route-end">
+      <span class="muted text-xs">{{ .From }}</span>
+      <span class="flex items-center gap-1">
+        <code class="font-medium">{{ .FromAddr }}</code>
+        {{ template "copy" (dict "Text" .FromAddr "Label" "Copy") }}
+      </span>
+    </div>
+    <div class="route-line {{ .Mode }}"><span>{{ .Via }}</span></div>
+    <div class="route-end">
+      <span class="muted text-xs">{{ .To }}</span>
+      <code>{{ .ToAddr }}</code>
+    </div>
+  </div>
+{{ end }}
+
+{{/* A button that copies text; shown only when scripts run.
+  Props (dict): Text, Label.
+*/}}
+{{ define "copy" }}
+  <button type="button" class="copy" data-copy="{{ .Text }}" aria-label="Copy {{ .Text }}">{{ .Label }}</button>
+{{ end }}

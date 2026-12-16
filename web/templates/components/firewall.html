@@ -7,8 +7,8 @@
 
   {{ if .Managed }}
     <p class="mb-2 text-sm">
-      <span class="badge online">automatic</span>
-      frpdash opens a public service's VDS port when you add the service and closes it when you delete it.
+      <span class="badge online">automatic</span> · frpdash opens a public service's VDS port when you add the service,
+      follows your edits, and closes it when you delete it.
     </p>
   {{ else }}
     <p class="mb-2 text-sm">
@@ -52,11 +52,11 @@
 {{ define "firewall-steps" }}
   {{ if .Steps }}
     <h3 class="mb-2 text-sm font-semibold">Commands run</h3>
-    <ul class="mb-4 flex flex-col gap-1 text-sm">
+    <ul class="mb-4 flex flex-col gap-2 text-sm">
       {{ range .Steps }}
         <li>
           {{ if .Err }}
-            <span class="badge pending">failed</span>
+            <span class="badge failed">failed</span>
           {{ else }}
             <span class="badge online">ok</span>
           {{ end }}

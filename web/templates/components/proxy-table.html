@@ -1,76 +1,125 @@
-{{/* The services of one client.
-  Data: the client page data (.Proxies, .PublicHost, .Others).
+{{/* The services of one client, each with the routes that lead to it.
+  Data: the client page data (.Client, .Proxies, .PublicHost, .Others).
 */}}
 {{ define "proxy-table" }}
   {{ if .Proxies }}
-    <table class="mb-8 table">
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Mode</th>
-          <th>Local</th>
-          <th>Reach it at</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        {{ range .Proxies }}
-          <tr>
-            <td class="font-medium">{{ .Name }}</td>
-            <td>{{ template "mode-badge" . }}</td>
-            <td><code>{{ .LocalIP }}:{{ .LocalPort }}</code></td>
-            <td>
-              {{ if eq .Mode "public" }}
-                <code>{{ $.PublicHost }}:{{ .RemotePort }}</code>
-              {{ else }}
-                {{ template "visitors" (dict "Proxy" . "Others" $.Others) }}
-              {{ end }}
-            </td>
-            <td>
-              <div class="flex items-center justify-end gap-2">
-                <a class="btn" href="/proxies/{{ .ID }}/edit">Edit</a>
-                <form
-                  method="post"
-                  action="/proxies/{{ .ID }}/delete"
-                  hx-post="/proxies/{{ .ID }}/delete"
-                  hx-confirm="Delete service {{ .Name }}?"
-                >
-                  <button class="btn btn-danger">Delete</button>
-                </form>
-              </div>
-            </td>
-          </tr>
-        {{ end }}
-      </tbody>
-    </table>
-  {{ else }}
-    {{ template "empty-state" (dict "Text" "No services yet.") }}
+    <ul class="panel divide-y divide-line">
+      {{ range .Proxies }}
+        <li class="px-4 py-5 sm:px-5">
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div class="flex items-center gap-3">
+              <h3 class="font-semibold">{{ .Name }}</h3>
+              {{ template "mode-badge" . }}
+            </div>
+            <div class="flex items-center gap-2">
+              <a class="btn btn-small" href="/proxies/{{ .ID }}/edit" aria-label="Edit {{ .Name }}">Edit</a>
+              <form
+                method="post"
+                action="/proxies/{{ .ID }}/delete"
+                hx-post="/proxies/{{ .ID }}/delete"
+                hx-confirm="Delete service {{ .Name }}?"
+              >
+                <button class="btn btn-small btn-danger" aria-label="Delete {{ .Name }}">Delete</button>
+              </form>
+            </div>
+          </div>
+
+          {{ if eq .Mode "public" }}
+            {{ template "route" (dict
+              "Mode" "public"
+              "From" "Anyone connects to"
+              "FromAddr" (printf "%s:%d" $.PublicHost .RemotePort)
+              "Via" .Type
+              "To" $.Client.Name
+              "ToAddr" (printf "%s:%d" .LocalIP .LocalPort))
+            }}
+          {{ else }}
+            {{ template "visitors" (dict "Proxy" . "Client" $.Client "Others" $.Others) }}
+          {{ end }}
+        </li>
+      {{ end }}
+    </ul>
   {{ end }}
 {{ end }}
 
 {{/* Who may reach a private (stcp) service, and a form to allow one more client.
-  Props (dict): Proxy (proxyView with .Visitors), Others ([]store.Client).
+  Props (dict): Proxy (proxyView with .Visitors and .Grantable), Client (its owner), Others ([]store.Client).
 */}}
 {{ define "visitors" }}
-  <div class="flex flex-col gap-1">
+  {{ $to := printf "%s:%d" .Proxy.LocalIP .Proxy.LocalPort }}
+  <div class="flex flex-col gap-5">
     {{ range .Proxy.Visitors }}
-      <div class="flex items-center gap-3">
-        <code>{{ .ClientName }} → 127.0.0.1:{{ .BindPort }}</code>
-        <form method="post" action="/proxies/{{ .ProxyID }}/visitors/{{ .VisitorClientID }}/delete">
-          <button class="btn-link-danger">revoke</button>
+      <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
+        <div class="min-w-0 flex-1">
+          {{ template "route" (dict
+            "Mode" "private"
+            "From" (printf "On %s, connect to" .ClientName)
+            "FromAddr" (printf "127.0.0.1:%d" .BindPort)
+            "Via" "via VDS"
+            "To" $.Client.Name
+            "ToAddr" $to)
+          }}
+        </div>
+        <form
+          method="post"
+          action="/proxies/{{ .ProxyID }}/visitors/{{ .VisitorClientID }}/delete"
+          hx-post="/proxies/{{ .ProxyID }}/visitors/{{ .VisitorClientID }}/delete"
+          hx-confirm="Remove {{ .ClientName }}'s access to {{ .ProxyName }}?"
+        >
+          <button class="btn-link-danger" aria-label="Remove access for {{ .ClientName }}">Remove access</button>
         </form>
       </div>
     {{ else }}
-      <span class="muted">no visitors</span>
+      <p class="text-sm">
+        <span class="text-wait">No client has access yet.</span>
+        <span class="muted">Nobody can reach this service until you allow one.</span>
+      </p>
+    {{ end }}
+
+    {{ if and .Proxy.Grantable .Proxy.Visitors }}
+      <details class="border-t border-line pt-4">
+        <summary class="text-sm font-medium">Give another client access</summary>
+        <div class="mt-4">{{ template "grant-form" . }}</div>
+      </details>
+    {{ else if .Proxy.Grantable }}
+      <div class="border-t border-line pt-4">{{ template "grant-form" . }}</div>
+    {{ else if .Others }}
+      <p class="hint border-t border-line pt-4">
+        Every other client has access. To change a port, remove access first.
+      </p>
+    {{ else }}
+      <p class="hint border-t border-line pt-4">
+        The machine you connect from must be a client too. <a href="/clients/new">Add it as a client</a> first.
+      </p>
     {{ end }}
   </div>
+{{ end }}
 
-  <form method="post" action="/proxies/{{ .Proxy.ID }}/visitors" class="mt-2 flex items-center gap-2">
-    <select class="input w-36" name="client_id" required>
-      <option value="">grant to…</option>
-      {{ range .Others }}<option value="{{ .ID }}">{{ .Name }}</option>{{ end }}
-    </select>
-    <input class="input w-28" name="bind_port" type="number" min="1" max="65535" placeholder="local port" required />
-    <button class="btn">Grant</button>
+{{/* Choose a client and the port it will use. Props: as "visitors". */}}
+{{ define "grant-form" }}
+  <form method="post" action="/proxies/{{ .Proxy.ID }}/visitors" class="flex flex-wrap items-end gap-3">
+    <label class="field w-full sm:w-48">
+      Give access to
+      <select class="input" name="client_id" required>
+        <option value="">Choose a client</option>
+        {{ range .Proxy.Grantable }}<option value="{{ .ID }}">{{ .Name }}</option>{{ end }}
+      </select>
+    </label>
+    <label class="field w-full sm:w-48">
+      Port on that client
+      <input
+        class="input font-mono"
+        name="bind_port"
+        type="number"
+        min="1"
+        max="65535"
+        placeholder="e.g. 2244"
+        required
+      />
+    </label>
+    <button class="btn">Give access</button>
+    <p class="hint w-full">
+      Any free port works. That client then connects to 127.0.0.1 and this port, and arrives at {{ .Client.Name }}.
+    </p>
   </form>
 {{ end }}

@@ -3,143 +3,280 @@
  * web/static/app.css, which is embedded in the binary and committed.
  *
  * Templates use Tailwind utilities directly. The few patterns repeated on
- * every page (buttons, inputs, cards, badges...) are named components below
+ * every page (buttons, inputs, panels, routes...) are named components below
  * so the HTML stays short and readable.
+ *
+ * Colours are named by meaning and switch with the system's light/dark
+ * setting, so templates never need dark: variants. Orange always means
+ * "reachable from the internet", green "connected", amber "waiting".
  */
 @import "tailwindcss" source(none);
 @source "./templates";
 
-@theme {
+@theme inline {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --color-page: var(--page);
+  --color-panel: var(--panel);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-ink: var(--ink);
+  --color-dim: var(--dim);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-on-accent: var(--on-accent);
+  --color-exposed: var(--exposed);
+  --color-up: var(--up);
+  --color-wait: var(--wait);
+  --color-bad: var(--bad);
 }
 
 @layer base {
-  html {
+  :root {
     color-scheme: light dark;
+    --page: oklch(0.975 0.004 250);
+    --panel: oklch(1 0 0);
+    --sunken: oklch(0.96 0.005 250);
+    --line: oklch(0.905 0.008 250);
+    --edge: oklch(0.64 0.015 250);
+    --ink: oklch(0.24 0.02 255);
+    --dim: oklch(0.5 0.018 255);
+    --accent: oklch(0.5 0.17 258);
+    --accent-strong: oklch(0.43 0.17 258);
+    --on-accent: oklch(1 0 0);
+    --exposed: oklch(0.54 0.15 45);
+    --up: oklch(0.5 0.12 155);
+    --wait: oklch(0.52 0.11 80);
+    --bad: oklch(0.52 0.19 25);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: oklch(0.185 0.014 255);
+      --panel: oklch(0.225 0.016 255);
+      --sunken: oklch(0.16 0.013 255);
+      --line: oklch(0.32 0.018 255);
+      --edge: oklch(0.55 0.02 255);
+      --ink: oklch(0.94 0.006 250);
+      --dim: oklch(0.72 0.015 250);
+      --accent: oklch(0.74 0.12 255);
+      --accent-strong: oklch(0.81 0.1 255);
+      --on-accent: oklch(0.18 0.03 255);
+      --exposed: oklch(0.78 0.13 55);
+      --up: oklch(0.79 0.13 155);
+      --wait: oklch(0.82 0.12 85);
+      --bad: oklch(0.75 0.14 22);
+    }
   }
 
   body {
-    @apply bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100;
+    @apply bg-page text-ink antialiased;
   }
 
   a {
-    @apply text-indigo-600 hover:text-indigo-500 dark:text-indigo-400;
+    @apply text-accent underline-offset-4 hover:underline;
   }
 
   code {
-    @apply font-mono text-[0.9em];
+    @apply font-mono text-[0.95em];
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
   }
 }
 
 @layer components {
-  /* Layout */
+  /* Text */
   .page-title {
-    @apply flex items-center gap-3 text-2xl font-semibold tracking-tight;
+    @apply text-2xl font-semibold tracking-tight;
   }
 
   .section-title {
-    @apply mb-3 text-lg font-semibold;
-  }
-
-  .card {
-    @apply rounded-xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900;
+    @apply text-base font-semibold;
   }
 
   .muted {
-    @apply text-zinc-500 dark:text-zinc-400;
+    @apply text-dim;
+  }
+
+  /* Surfaces */
+  .panel {
+    @apply rounded-lg border border-line bg-panel;
+  }
+
+  /* Top bar links; the current section carries aria-current. */
+  .nav-link {
+    @apply flex items-center border-b-2 border-transparent py-3.5 text-sm text-dim hover:text-ink hover:no-underline;
+  }
+
+  .nav-link[aria-current] {
+    @apply border-accent font-medium text-ink;
   }
 
   /* Forms */
   .field {
-    @apply flex flex-col gap-1.5 text-sm font-medium;
+    @apply flex min-w-0 flex-col gap-1.5 text-sm font-medium;
   }
 
   .input {
-    @apply w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-normal shadow-xs placeholder:text-zinc-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950;
+    @apply h-10 w-full rounded-md border border-edge bg-panel px-3 text-sm font-normal text-ink placeholder:text-dim focus:border-accent focus:outline-2 focus:outline-offset-0 focus:outline-accent;
   }
 
   .hint {
-    @apply text-xs font-normal text-zinc-500 dark:text-zinc-400;
+    @apply text-xs leading-relaxed font-normal text-dim;
+  }
+
+  /* A radio button shown as a box with a title and an explanation. */
+  .choice {
+    @apply flex cursor-pointer items-start gap-3 rounded-md border border-line p-3 text-sm hover:border-edge has-checked:border-accent has-checked:bg-accent/5 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent;
+  }
+
+  .choice input {
+    @apply mt-0.5 accent-accent outline-none;
   }
 
   /* Buttons */
   .btn {
-    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-800 shadow-xs hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800;
+    @apply inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-edge bg-panel px-4 text-sm font-medium whitespace-nowrap text-ink hover:bg-sunken hover:no-underline;
+  }
+
+  .btn-small {
+    @apply h-8 px-3;
   }
 
   .btn-primary {
-    @apply border-indigo-600 bg-indigo-600 text-white hover:border-indigo-500 hover:bg-indigo-500 hover:text-white dark:border-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400;
+    @apply border-accent bg-accent text-on-accent hover:border-accent-strong hover:bg-accent-strong;
   }
 
   .btn-danger {
-    @apply border-red-300 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950;
+    @apply border-line text-bad hover:border-bad hover:bg-bad/8;
   }
 
   .btn-link {
-    @apply cursor-pointer text-sm text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100;
+    @apply cursor-pointer text-sm text-dim underline-offset-4 hover:text-ink hover:underline;
   }
 
   .btn-link-danger {
-    @apply cursor-pointer text-sm text-red-600 hover:text-red-500 dark:text-red-400;
+    @apply cursor-pointer text-sm text-bad underline-offset-4 hover:underline;
   }
 
-  /* Status badges */
+  /* Copy buttons need app.js, which marks the page with .js. */
+  .copy {
+    @apply hidden cursor-pointer rounded px-1.5 py-1 text-xs text-dim hover:bg-sunken hover:text-ink;
+  }
+
+  .js .copy {
+    @apply inline-flex;
+  }
+
+  /* Status: a dot and a word, so colour is never the only signal. */
   .badge {
-    @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset;
+    @apply inline-flex items-center gap-1.5 text-sm font-normal whitespace-nowrap text-dim before:size-2 before:shrink-0 before:rounded-full before:bg-current before:content-[''];
   }
 
   .badge.online {
-    @apply bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-950 dark:text-emerald-400;
+    @apply text-up;
   }
 
   .badge.offline {
-    @apply bg-zinc-100 text-zinc-600 ring-zinc-500/20 dark:bg-zinc-800 dark:text-zinc-400;
+    @apply before:bg-transparent before:ring-[1.5px] before:ring-current before:ring-inset;
   }
 
   .badge.pending {
-    @apply bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-950 dark:text-amber-400;
+    @apply text-wait;
+  }
+
+  .badge.failed {
+    @apply text-bad;
   }
 
   .badge.public {
-    @apply bg-indigo-50 text-indigo-700 ring-indigo-600/20 dark:bg-indigo-950 dark:text-indigo-300;
+    @apply text-exposed;
   }
 
   .badge.private {
-    @apply bg-violet-50 text-violet-700 ring-violet-600/20 dark:bg-violet-950 dark:text-violet-300;
+    @apply text-dim before:rounded-[2px];
   }
 
   /* Messages */
   .alert-error {
-    @apply mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-300;
+    @apply mb-6 rounded-md border border-bad/40 bg-bad/8 px-4 py-3 text-sm text-bad;
   }
 
   .alert-ok {
-    @apply mb-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300;
+    @apply mb-6 rounded-md border border-up/40 bg-up/8 px-4 py-3 text-sm text-up;
   }
 
   /* Command and log blocks */
   .code-block {
-    @apply overflow-x-auto rounded-lg bg-zinc-900 px-4 py-3 font-mono text-sm break-all whitespace-pre-wrap text-zinc-100 dark:bg-black;
+    @apply overflow-x-auto rounded-md border border-line bg-sunken px-4 py-3 font-mono text-sm leading-relaxed break-all whitespace-pre-wrap;
   }
 
-  /* "Add service": fields that only make sense for public services hide
-     while "private" is selected, without any script. */
-  .proxy-form:has(select[name="mode"] option[value="private"]:checked) .public-only {
+  /*
+   * A route: where you connect, a line, and the program it ends at. Side by
+   * side on wide screens, stacked with a vertical line on phones.
+   */
+  .route {
+    @apply grid grid-cols-1 items-center gap-x-4 sm:max-w-3xl sm:grid-cols-[minmax(0,15rem)_minmax(5rem,1fr)_minmax(0,12rem)];
+  }
+
+  .route-end {
+    @apply flex min-w-0 flex-col;
+  }
+
+  .route-end code {
+    @apply text-sm break-all;
+  }
+
+  .route-line {
+    @apply relative my-2 ml-1 flex h-7 items-center border-l-2 border-current pl-3 text-xs text-dim sm:my-0 sm:ml-0 sm:h-auto sm:justify-center sm:border-0 sm:pl-0;
+  }
+
+  .route-line::before {
+    @apply absolute inset-x-0 top-1/2 hidden border-t-2 border-current content-[''] sm:block;
+  }
+
+  .route-line::after {
+    @apply absolute -bottom-0.5 -left-[5px] size-2 rotate-135 border-t-2 border-r-2 border-current content-[''] sm:top-1/2 sm:right-0 sm:bottom-auto sm:left-auto sm:-translate-y-[3px] sm:rotate-45;
+  }
+
+  .route-line span {
+    @apply relative text-dim sm:bg-panel sm:px-2;
+  }
+
+  .route-line.public {
+    @apply text-exposed;
+  }
+
+  .route-line.private {
+    @apply border-dashed text-edge before:border-dashed;
+  }
+
+  /* "Add service": show the fields of the chosen mode, without any script. */
+  .proxy-form:has(input[name="mode"][value="private"]:checked) .public-only,
+  .proxy-form:has(input[name="mode"][value="public"]:checked) .private-only {
     display: none;
+  }
+
+  /* Disclosure rows ("Add service", "No curl?") */
+  summary {
+    @apply cursor-pointer;
   }
 
   /* Tables */
   .table {
-    @apply w-full overflow-hidden rounded-xl border border-zinc-200 bg-white text-left text-sm shadow-sm dark:border-zinc-800 dark:bg-zinc-900;
+    @apply w-full text-left text-sm;
   }
 
   .table th {
-    @apply border-b border-zinc-200 bg-zinc-50 px-4 py-2.5 text-xs font-medium tracking-wide text-zinc-500 uppercase dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-400;
+    @apply border-b border-line py-2 pr-4 font-medium text-dim;
   }
 
   .table td {
-    @apply border-b border-zinc-100 px-4 py-3 align-top dark:border-zinc-800;
+    @apply border-b border-line py-2.5 pr-4 align-top;
   }
 
   .table tr:last-child td {

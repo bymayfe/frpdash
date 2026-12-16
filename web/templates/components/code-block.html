@@ -2,6 +2,9 @@
   Data: string.
 */}}
 {{ define "code-block" }}
-  <!-- prettier-ignore -->
-  <pre class="code-block">{{ . }}</pre>
+  <div>
+    <!-- prettier-ignore -->
+    <pre class="code-block">{{ . }}</pre>
+    <div class="mt-1 flex justify-end">{{ template "copy" (dict "Text" . "Label" "Copy command") }}</div>
+  </div>
 {{ end }}

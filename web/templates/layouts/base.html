@@ -1,5 +1,6 @@
 {{/* Page shell. Every page defines "title" and "content".
-  Data: the page's data; uses .User (menu), .Error and .Flash (alerts).
+  Data: the page's data; uses .User and .Section (menu), .Error and .Flash (alerts).
+  Static files carry the build in their address, so an update is not hidden by the browser's cache.
 */}}
 {{ define "base" }}
   <!doctype html>
@@ -9,21 +10,22 @@
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <meta name="htmx-config" content='{"includeIndicatorStyles": false}' />
       <title>{{ block "title" . }}frpdash{{ end }}</title>
-      <link rel="stylesheet" href="/static/app.css" />
+      <link rel="stylesheet" href="/static/app.css?v={{ build }}" />
       <script src="/static/htmx.min.js" defer></script>
+      <script src="/static/app.js?v={{ build }}" defer></script>
     </head>
     <body class="flex min-h-screen flex-col">
       {{ if .User }}
-        {{ template "nav" .User }}
+        {{ template "nav" (dict "User" .User "Section" .Section) }}
       {{ end }}
 
 
-      <main class="mx-auto w-full max-w-5xl flex-1 px-6 py-8">
+      <main class="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
         {{ template "alerts" . }}
         {{ block "content" . }}{{ end }}
       </main>
 
-      <footer class="muted px-6 py-4 text-center text-xs">frpdash {{ build }} · made by MayFe</footer>
+      <footer class="muted px-6 py-5 text-center text-xs">frpdash {{ build }} · made by MayFe</footer>
     </body>
   </html>
 {{ end }}

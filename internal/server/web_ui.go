@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -82,6 +83,7 @@ func (u *UI) Handler() http.Handler {
 		"GET /clients/new":                         u.newClientPage,
 		"POST /clients":                            u.createClient,
 		"GET /clients/{id}":                        u.clientPage,
+		"GET /clients/{id}/status":                 u.clientStatus,
 		"POST /clients/{id}/delete":                u.deleteClient,
 		"POST /clients/{id}/pair":                  u.pairClient,
 		"GET /clients/{id}/pair-status":            u.pairStatus,
@@ -103,12 +105,17 @@ func (u *UI) Handler() http.Handler {
 // pageData is the template model; each page uses the fields it needs.
 type pageData struct {
 	User         *store.User
+	Section      string // current menu entry, set by render
 	Error, Flash string
 
-	Clients    []clientView
+	Clients     []clientView
+	OnlineCount int
+	PublicCount int // VDS ports open for services
+
 	Client     clientView
 	Proxies    []proxyView
-	Proxy      store.Proxy // the service being edited
+	Proxy      store.Proxy // values of the service form
+	FormOpen   bool        // show the "add service" form, with an error to fix
 	Others     []store.Client
 	Global     Global
 	PublicHost string
@@ -130,16 +137,21 @@ type pageData struct {
 
 type clientView struct {
 	store.Client
-	Online     bool
-	ProxyCount int
+	Online  bool
+	Proxies []store.Proxy
 }
 
 type proxyView struct {
 	store.Proxy
-	Visitors []store.VisitorView
+	Visitors  []store.VisitorView
+	Grantable []store.Client // clients that could still get access
 }
 
 func (u *UI) render(w http.ResponseWriter, page, tmpl string, status int, d *pageData) {
+	d.Section = "clients"
+	if page == "settings" {
+		d.Section = "settings"
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := u.pages[page].ExecuteTemplate(w, tmpl, d); err != nil {
@@ -260,25 +272,33 @@ func (u *UI) logout(w http.ResponseWriter, r *http.Request) {
 
 // --- clients ---
 
-func (u *UI) loadClients(ctx context.Context) ([]clientView, error) {
+// loadClients fills the client list and its totals.
+func (u *UI) loadClients(ctx context.Context, d *pageData) error {
 	cs, err := u.fleet.Clients(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	byClient, err := u.fleet.AllProxies(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	out := make([]clientView, 0, len(cs))
 	for _, c := range cs {
-		out = append(out, clientView{Client: c, Online: u.presence.Online(c.ID), ProxyCount: len(byClient[c.ID])})
+		v := clientView{Client: c, Online: u.presence.Online(c.ID), Proxies: byClient[c.ID]}
+		if v.Online {
+			d.OnlineCount++
+		}
+		for _, p := range v.Proxies {
+			if p.Mode == store.ModePublic {
+				d.PublicCount++
+			}
+		}
+		d.Clients = append(d.Clients, v)
 	}
-	return out, nil
+	return nil
 }
 
 func (u *UI) clientsPage(w http.ResponseWriter, r *http.Request, d *pageData) {
-	var err error
-	if d.Clients, err = u.loadClients(r.Context()); err != nil {
+	if err := u.loadClients(r.Context(), d); err != nil {
 		u.fail(w, r, err, nil)
 		return
 	}
@@ -286,8 +306,7 @@ func (u *UI) clientsPage(w http.ResponseWriter, r *http.Request, d *pageData) {
 }
 
 func (u *UI) clientsTable(w http.ResponseWriter, r *http.Request, d *pageData) {
-	var err error
-	if d.Clients, err = u.loadClients(r.Context()); err != nil {
+	if err := u.loadClients(r.Context(), d); err != nil {
 		u.fail(w, r, err, nil)
 		return
 	}
@@ -390,6 +409,24 @@ func (u *UI) clientPage(w http.ResponseWriter, r *http.Request, d *pageData) {
 	u.renderClient(w, r, d, id, http.StatusOK)
 }
 
+// clientStatus is polled by the client page.
+func (u *UI) clientStatus(w http.ResponseWriter, r *http.Request, _ *pageData) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	c, err := u.fleet.Client(r.Context(), id)
+	if err != nil {
+		u.fail(w, r, err, nil)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := u.pages["client"].ExecuteTemplate(w, "client-status", clientView{Client: c, Online: u.presence.Online(id)}); err != nil {
+		u.log.Error("render", "page", "client-status", "err", err)
+	}
+}
+
 func (u *UI) renderClient(w http.ResponseWriter, r *http.Request, d *pageData, id int64, status int) {
 	ctx := r.Context()
 	c, err := u.fleet.Client(ctx, id)
@@ -399,6 +436,16 @@ func (u *UI) renderClient(w http.ResponseWriter, r *http.Request, d *pageData, i
 	}
 	d.Client = clientView{Client: c, Online: u.presence.Online(c.ID)}
 	d.PublicHost = u.fleet.PublicHost()
+	all, err := u.fleet.Clients(ctx)
+	if err != nil {
+		u.fail(w, r, err, nil)
+		return
+	}
+	for _, o := range all {
+		if o.ID != id {
+			d.Others = append(d.Others, o)
+		}
+	}
 	ps, err := u.fleet.Proxies(ctx, id)
 	if err != nil {
 		u.fail(w, r, err, nil)
@@ -411,18 +458,13 @@ func (u *UI) renderClient(w http.ResponseWriter, r *http.Request, d *pageData, i
 				u.fail(w, r, err, nil)
 				return
 			}
+			for _, o := range d.Others {
+				if !slices.ContainsFunc(pv.Visitors, func(v store.VisitorView) bool { return v.VisitorClientID == o.ID }) {
+					pv.Grantable = append(pv.Grantable, o)
+				}
+			}
 		}
 		d.Proxies = append(d.Proxies, pv)
-	}
-	all, err := u.fleet.Clients(ctx)
-	if err != nil {
-		u.fail(w, r, err, nil)
-		return
-	}
-	for _, o := range all {
-		if o.ID != id {
-			d.Others = append(d.Others, o)
-		}
 	}
 	u.render(w, "client", "base", status, d)
 }
@@ -448,10 +490,13 @@ func (u *UI) addProxy(w http.ResponseWriter, r *http.Request, d *pageData) {
 		http.NotFound(w, r)
 		return
 	}
-	_, err := u.fleet.AddProxy(r.Context(), id, proxyInput(r))
+	in := proxyInput(r)
+	_, err := u.fleet.AddProxy(r.Context(), id, in)
 	if err != nil {
 		u.fail(w, r, err, func(msg string) {
-			d.Error = msg
+			d.Error, d.FormOpen = msg, true
+			d.Proxy = store.Proxy{Mode: in.Mode}
+			in.fill(&d.Proxy)
 			u.renderClient(w, r, d, id, http.StatusUnprocessableEntity)
 		})
 		return
@@ -466,13 +511,28 @@ func proxyInput(r *http.Request) ProxyInput {
 	}
 }
 
+// fill copies what the user typed to p, to show the form again after an error.
+func (in ProxyInput) fill(p *store.Proxy) {
+	p.Name, p.Type, p.LocalIP, p.LocalPort, p.RemotePort = in.Name, in.Type, in.LocalIP, in.LocalPort, in.RemotePort
+}
+
+// renderEditProxy shows the edit form with p's values.
+func (u *UI) renderEditProxy(w http.ResponseWriter, r *http.Request, d *pageData, p store.Proxy, status int) {
+	c, err := u.fleet.Client(r.Context(), p.ClientID)
+	if err != nil {
+		u.fail(w, r, err, nil)
+		return
+	}
+	d.Client, d.Proxy = clientView{Client: c}, p
+	u.render(w, "proxy-edit", "base", status, d)
+}
+
 func (u *UI) editProxyPage(w http.ResponseWriter, r *http.Request, d *pageData) {
 	p, ok := u.proxyOwner(w, r)
 	if !ok {
 		return
 	}
-	d.Proxy = p
-	u.render(w, "proxy-edit", "base", http.StatusOK, d)
+	u.renderEditProxy(w, r, d, p, http.StatusOK)
 }
 
 func (u *UI) updateProxy(w http.ResponseWriter, r *http.Request, d *pageData) {
@@ -483,10 +543,9 @@ func (u *UI) updateProxy(w http.ResponseWriter, r *http.Request, d *pageData) {
 	in := proxyInput(r)
 	if err := u.fleet.UpdateProxy(r.Context(), p.ID, in); err != nil {
 		u.fail(w, r, err, func(msg string) {
-			// Keep what the user typed.
-			p.Name, p.Type, p.LocalIP, p.LocalPort, p.RemotePort = in.Name, in.Type, in.LocalIP, in.LocalPort, in.RemotePort
-			d.Error, d.Proxy = msg, p
-			u.render(w, "proxy-edit", "base", http.StatusUnprocessableEntity, d)
+			d.Error = msg
+			in.fill(&p)
+			u.renderEditProxy(w, r, d, p, http.StatusUnprocessableEntity)
 		})
 		return
 	}

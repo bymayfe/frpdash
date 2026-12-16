@@ -1,18 +1,19 @@
 {{ define "title" }}Connect {{ .Client.Name }} · frpdash{{ end }}
 
 {{ define "content" }}
-  <section class="card mx-auto max-w-3xl">
-    <h1 class="page-title mb-2">Connect “{{ .Client.Name }}”</h1>
-    <p class="muted mb-6">
-      Run this once on the machine you want to connect (the frpc side, e.g. your home PC). It downloads
-      <code>frpdash</code> from this server, pairs with it and installs the <code>frpdash-agent</code> service.
+  <div class="mx-auto max-w-3xl">
+    <h1 class="page-title mb-1">Connect {{ .Client.Name }}</h1>
+    <p class="muted mb-6 text-sm">
+      Run this once in a terminal on <strong class="text-ink">{{ .Client.Name }}</strong>, not on the VDS. It downloads
+      <code>frpdash</code> from this server and installs the <code>frpdash-agent</code> service.
     </p>
 
     {{ template "code-block" .InstallCmd }}
 
     {{/* Polled every 2 s; moves on to the client's page once its agent is connected. */}}
     <div
-      class="mt-6 rounded-lg border border-zinc-200 px-4 py-3 text-sm dark:border-zinc-800"
+      class="panel mt-5 px-4 py-3 text-sm"
+      aria-live="polite"
       hx-get="/clients/{{ .Client.ID }}/pair-status?t={{ .Token }}"
       hx-trigger="every 2s"
       hx-swap="innerHTML"
@@ -30,20 +31,18 @@
       <p class="mt-2 mb-2">Copy the <code>frpdash</code> binary there and run this instead:</p>
       {{ template "code-block" (printf "sudo ./frpdash connect %s" .Code) }}
     </details>
-  </section>
+  </div>
 {{ end }}
 
 {{/* How far the client got. Data: page data with .PairState (fleet.Pairing*) and .Client. */}}
 {{ define "pair-status" }}
   {{ if eq .PairState "used" }}
-    <span class="badge pending">paired</span>
-    Waiting for the agent on <strong>{{ .Client.Name }}</strong> to connect…
+    <span class="badge pending">paired</span> · Waiting for the agent on <strong>{{ .Client.Name }}</strong> to connect…
   {{ else if eq .PairState "expired" }}
-    <span class="badge offline">expired</span>
-    This command can no longer be used.
+    <span class="badge failed">expired</span> · This command can no longer be used.
     <a href="/clients/{{ .Client.ID }}">Open {{ .Client.Name }}</a> and create a new one.
   {{ else }}
-    <span class="badge offline">waiting</span>
-    Waiting for you to run the command on <strong>{{ .Client.Name }}</strong>… This page moves on by itself.
+    <span class="badge offline">waiting</span> · Waiting for you to run the command on
+    <strong>{{ .Client.Name }}</strong>… This page moves on by itself.
   {{ end }}
 {{ end }}

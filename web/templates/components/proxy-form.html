@@ -1,58 +1,113 @@
-{{/* "Add service" form for a client: a tunnel from the VDS (or another client) to a program on this machine.
-  Data: the client ID (int64).
-  Fields marked public-only are hidden while "private" is selected (CSS :has, see web/tailwind.css).
+{{/* "Add service" form for a client. Open when there is nothing else to do here, or to fix an error.
+  Data: the client page data (.Client, .Proxy with the form's values, .Proxies, .FormOpen).
 */}}
 {{ define "proxy-form" }}
-  <section class="card mb-8">
-    <h2 class="section-title mb-1">Add service</h2>
-    <p class="muted mb-6 text-sm">Make a program running on this machine reachable through the VDS.</p>
+  <details class="panel mt-4" {{ if or .FormOpen (not .Proxies) }}open{{ end }}>
+    <summary class="section-title px-4 py-4 sm:px-5">Add service</summary>
 
-    <form method="post" action="/clients/{{ . }}/proxies" class="proxy-form grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <label class="field">
-        Name
-        <input class="input" name="name" pattern="[a-z0-9][a-z0-9_\-]{0,31}" placeholder="ssh" required />
-        <span class="hint">A name for you, e.g. ssh, web, nextcloud.</span>
-      </label>
+    <form
+      method="post"
+      action="/clients/{{ .Client.ID }}/proxies"
+      class="proxy-form flex flex-col gap-6 border-t border-line px-4 py-5 sm:px-5"
+    >
+      <fieldset>
+        <legend class="mb-2 text-sm font-medium">Who can reach it?</legend>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="choice">
+            <input type="radio" name="mode" value="public" {{ if ne .Proxy.Mode "private" }}checked{{ end }} />
+            <span>
+              <span class="font-medium">Anyone on the internet</span>
+              <span class="hint block">Public: opens a port on the VDS.</span>
+            </span>
+          </label>
+          <label class="choice">
+            <input type="radio" name="mode" value="private" {{ if eq .Proxy.Mode "private" }}checked{{ end }} />
+            <span>
+              <span class="font-medium">Only clients I choose</span>
+              <span class="hint block">Private: opens nothing on the VDS.</span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
 
-      <label class="field">
-        Mode
-        <select class="input" name="mode">
-          <option value="public">public: reachable from the internet</option>
-          <option value="private">private: only clients you allow</option>
-        </select>
-        <span class="hint">Private services open no port on the VDS.</span>
-      </label>
+      {{ template "proxy-fields" (dict "Proxy" .Proxy "ClientName" .Client.Name "Public" true) }}
 
-      <label class="field">
-        Local IP
-        <input class="input" name="local_ip" value="127.0.0.1" />
-        <span class="hint">Where the program listens on this machine; usually 127.0.0.1.</span>
-      </label>
+      <p class="private-only muted text-sm">After adding it, choose which clients may connect.</p>
 
-      <label class="field">
-        Local port
-        <input class="input" name="local_port" type="number" min="1" max="65535" placeholder="8000" required />
-        <span class="hint">The program's port on this machine, e.g. 22 for SSH.</span>
-      </label>
-
-      <label class="field public-only">
-        Protocol
-        <select class="input" name="type">
-          <option>tcp</option>
-          <option>udp</option>
-        </select>
-        <span class="hint">tcp for web, SSH and most programs.</span>
-      </label>
-
-      <label class="field public-only">
-        VDS port
-        <input class="input" name="remote_port" type="number" min="1" max="65535" placeholder="auto" />
-        <span class="hint"
-          >Reached at VDS_IP:this port. Empty picks the next free one; it is opened in the firewall.</span
-        >
-      </label>
-
-      <button class="btn btn-primary sm:col-span-2">Add service</button>
+      <div><button class="btn btn-primary">Add service</button></div>
     </form>
-  </section>
+  </details>
+{{ end }}
+
+{{/* The fields shared by adding and editing a service, grouped by the machine they belong to.
+  Props (dict): Proxy (store.Proxy with the current values), ClientName, Public (show the VDS fields;
+  .public-only hides them again while "private" is selected, see web/tailwind.css).
+*/}}
+{{ define "proxy-fields" }}
+  <label class="field sm:max-w-xs">
+    Name
+    <input
+      class="input"
+      name="name"
+      pattern="[a-z0-9][a-z0-9_\-]{0,31}"
+      value="{{ .Proxy.Name }}"
+      placeholder="ssh"
+      title="a-z, 0-9, '-' or '_'"
+      required
+    />
+  </label>
+
+  <div class="grid gap-6 sm:grid-cols-2">
+    <fieldset class="min-w-0">
+      <legend class="mb-2 text-sm font-semibold">On {{ .ClientName }}: the program</legend>
+      <div class="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
+        <label class="field">
+          IP address
+          <input class="input font-mono" name="local_ip" value="{{ or .Proxy.LocalIP "127.0.0.1" }}" />
+        </label>
+        <label class="field">
+          Port
+          <input
+            class="input font-mono"
+            name="local_port"
+            type="number"
+            min="1"
+            max="65535"
+            placeholder="22"
+            value="{{ with .Proxy.LocalPort }}{{ . }}{{ end }}"
+            required
+          />
+        </label>
+      </div>
+      <p class="hint mt-2">Where the program listens. 127.0.0.1 is {{ .ClientName }} itself.</p>
+    </fieldset>
+
+    {{ if .Public }}
+      <fieldset class="public-only min-w-0">
+        <legend class="mb-2 text-sm font-semibold">On the VDS: what others connect to</legend>
+        <div class="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
+          <label class="field">
+            Protocol
+            <select class="input" name="type">
+              <option {{ if ne .Proxy.Type "udp" }}selected{{ end }}>tcp</option>
+              <option {{ if eq .Proxy.Type "udp" }}selected{{ end }}>udp</option>
+            </select>
+          </label>
+          <label class="field">
+            Port
+            <input
+              class="input font-mono"
+              name="remote_port"
+              type="number"
+              min="1"
+              max="65535"
+              placeholder="auto"
+              value="{{ with .Proxy.RemotePort }}{{ . }}{{ end }}"
+            />
+          </label>
+        </div>
+        <p class="hint mt-2">Leave the port empty to get a free one. SSH, web and most programs use tcp.</p>
+      </fieldset>
+    {{ end }}
+  </div>
 {{ end }}

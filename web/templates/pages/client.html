@@ -1,30 +1,56 @@
 {{ define "title" }}{{ .Client.Name }} · frpdash{{ end }}
 
 {{ define "content" }}
-  <div class="mb-2 flex items-center justify-between">
-    <h1 class="page-title">{{ .Client.Name }} {{ template "status-badge" .Client }}</h1>
+  <p class="mb-2 text-sm"><a href="/">← Clients</a></p>
+  <div class="mb-8 flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <h1 class="page-title break-all">{{ .Client.Name }}</h1>
+      {{/* Refreshed so a change is seen reaching the machine. */}}
+      <div class="mt-1" hx-get="/clients/{{ .Client.ID }}/status" hx-trigger="every 3s" hx-swap="innerHTML">
+        {{ template "client-status" .Client }}
+      </div>
+    </div>
 
     <form method="post" action="/clients/{{ .Client.ID }}/pair">
-      <button class="btn">{{ if .Client.Paired }}Re-pair{{ else }}Install command{{ end }}</button>
+      <button class="btn {{ if not .Client.Paired }}btn-primary{{ end }}">
+        {{ if .Client.Paired }}
+          Connect again
+        {{ else }}
+          Get the install command
+        {{ end }}
+      </button>
     </form>
   </div>
 
-  <p class="muted mb-8 text-sm">
-    Config:
-    {{ template "config-state" .Client }}
-    {{ if .Client.PortMin }}· VDS ports limited to {{ .Client.PortMin }}–{{ .Client.PortMax }}{{ end }}
-  </p>
-
-  <h2 class="section-title">Services</h2>
+  {{ if .Proxies }}<h2 class="section-title mb-3">Services</h2>{{ end }}
   {{ template "proxy-table" . }}
-
-  {{ template "proxy-form" .Client.ID }}
+  {{ template "proxy-form" . }}
 
   {{ template "danger-zone" (dict
     "Title" "Delete client"
-    "Text" "Removes its services and visitor grants. The agent will be refused on its next connect."
+    "Text" "Removes its services and everyone's access to them. Its agent can no longer connect."
     "Action" (printf "/clients/%d/delete" .Client.ID)
     "Confirm" (printf "Delete client %s and all its services?" .Client.Name)
     "Button" (printf "Delete %s" .Client.Name))
   }}
+{{ end }}
+
+{{/* Connection and config state under the client's name; also served alone at /clients/{id}/status.
+  Data: clientView.
+*/}}
+{{ define "client-status" }}
+  <p class="muted flex flex-wrap items-center gap-x-3 text-sm">
+    {{ template "status-badge" . }}
+    {{ if not .Online }}<span>{{ template "last-seen" . }}</span>{{ end }}
+    {{ if .Paired }}
+      {{ if eq .AppliedRev .DesiredRev }}
+        <span>All changes applied</span>
+      {{ else if .Online }}
+        <span class="text-wait">Applying changes…</span>
+      {{ else }}
+        <span class="text-wait">Changes apply when it reconnects</span>
+      {{ end }}
+    {{ end }}
+    {{ if .PortMin }}<span>VDS ports limited to {{ .PortMin }}–{{ .PortMax }}</span>{{ end }}
+  </p>
 {{ end }}

@@ -2,6 +2,6 @@
   Data: anything with .Error and .Flash (strings).
 */}}
 {{ define "alerts" }}
-  {{ if .Error }}<div class="alert-error">{{ .Error }}</div>{{ end }}
-  {{ if .Flash }}<div class="alert-ok">{{ .Flash }}</div>{{ end }}
+  {{ if .Error }}<div class="alert-error" role="alert">{{ .Error }}</div>{{ end }}
+  {{ if .Flash }}<div class="alert-ok" role="status">{{ .Flash }}</div>{{ end }}
 {{ end }}

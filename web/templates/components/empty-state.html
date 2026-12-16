@@ -1,9 +1,10 @@
 {{/* Placeholder shown when a list is empty.
-  Props (dict): Text, and optionally LinkHref + LinkLabel.
+  Props (dict): Title, Text, and optionally LinkHref + LinkLabel.
 */}}
 {{ define "empty-state" }}
-  <div class="card muted mb-8 text-center">
-    {{ .Text }}
-    {{ with .LinkHref }}<a href="{{ . }}">{{ $.LinkLabel }}</a>{{ end }}
+  <div class="panel px-6 py-12 text-center">
+    <p class="font-medium">{{ .Title }}</p>
+    <p class="muted mx-auto mt-1 max-w-md text-sm">{{ .Text }}</p>
+    {{ with .LinkHref }}<a class="btn btn-primary mt-5" href="{{ . }}">{{ $.LinkLabel }}</a>{{ end }}
   </div>
 {{ end }}

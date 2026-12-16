@@ -1,17 +1,21 @@
 {{ define "title" }}Add client · frpdash{{ end }}
 
 {{ define "content" }}
-  <section class="card mx-auto max-w-lg">
-    <h1 class="page-title mb-6">Add client <span class="muted text-base font-normal">(frpc machine)</span></h1>
+  <div class="mx-auto max-w-lg">
+    <p class="mb-2 text-sm"><a href="/">← Clients</a></p>
+    <h1 class="page-title">Add client</h1>
+    <p class="muted mt-1 mb-6 text-sm">
+      Any Linux machine: the one whose programs you want to reach, or the one you want to connect from.
+    </p>
 
-    <form method="post" action="/clients" class="flex flex-col gap-6">
+    <form method="post" action="/clients" class="panel flex flex-col gap-5 p-5">
       <label class="field">
         Name
         <input class="input" name="name" pattern="[a-z0-9][a-z0-9_\-]{0,31}" placeholder="home-pc" required autofocus />
-        <span class="hint">a-z, 0-9, '-' or '_'. Also used as the client's frp user name.</span>
+        <span class="hint">Lowercase letters, digits, '-' or '_'.</span>
       </label>
 
       <button class="btn btn-primary">Create and get the install command</button>
     </form>
-  </section>
+  </div>
 {{ end }}

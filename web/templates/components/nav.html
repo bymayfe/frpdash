@@ -1,19 +1,19 @@
 {{/* Top bar with the menu and the logout button.
-  Data: the signed-in *store.User.
+  Props (dict): User (*store.User), Section ("clients" or "settings").
 */}}
 {{ define "nav" }}
-  <header class="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-    <div class="mx-auto flex max-w-5xl items-center gap-8 px-6 py-3">
-      <a href="/" class="font-semibold text-zinc-900 dark:text-zinc-100">frpdash</a>
+  <header class="border-b border-line bg-panel">
+    <div class="mx-auto flex max-w-5xl items-center gap-x-6 px-4 sm:px-6">
+      <a href="/" class="font-mono font-semibold text-ink hover:no-underline">frpdash</a>
 
-      <nav class="flex flex-1 gap-6 text-sm">
-        <a href="/">Clients</a>
-        <a href="/clients/new">Add client (frpc)</a>
-        <a href="/settings">Settings</a>
+      <nav class="flex flex-1 gap-5" aria-label="Main">
+        <a class="nav-link" href="/" {{ if eq .Section "clients" }}aria-current="page"{{ end }}>Clients</a>
+        <a class="nav-link" href="/settings" {{ if eq .Section "settings" }}aria-current="page"{{ end }}>Settings</a>
       </nav>
 
-      <form method="post" action="/logout">
-        <button class="btn-link">Log out ({{ .Username }})</button>
+      <form method="post" action="/logout" class="flex items-center gap-3">
+        <span class="muted hidden text-sm sm:inline">{{ .User.Username }}</span>
+        <button class="btn-link">Log out</button>
       </form>
     </div>
   </header>
