@@ -297,7 +297,7 @@ func (c *ConnectCommand) Run(ctx context.Context, args []string) error {
 		fmt.Fprintf(c.io.Stdout, "Start the agent with: frpdash agent --config %s\n", credsPath)
 		return nil
 	}
-	unit := Unit{Name: "frpdash-agent", Description: "frpdash agent (frpc)",
+	unit := Unit{Name: agentUnit, Description: "frpdash agent (frpc)",
 		Args: []string{"agent", "--config", credsPath, "--data-dir", dataDir}}
 	if err := unit.Install(ctx); err != nil {
 		return err

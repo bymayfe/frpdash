@@ -49,6 +49,7 @@ type Hub struct {
 type session struct {
 	notify chan struct{}
 	cancel context.CancelFunc
+	off    []frp.Switch // turned off on the machine itself; guarded by Hub.mu
 }
 
 // NewHub builds a Hub.
@@ -85,6 +86,22 @@ func (h *Hub) Online(clientID int64) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.sessions[clientID] != nil
+}
+
+// LocalOff lists what is turned off on a connected client's own machine.
+func (h *Hub) LocalOff(clientID int64) []frp.Switch {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if s := h.sessions[clientID]; s != nil {
+		return s.off
+	}
+	return nil
+}
+
+func (h *Hub) setOff(s *session, off []frp.Switch) {
+	h.mu.Lock()
+	s.off = off
+	h.mu.Unlock()
 }
 
 func (h *Hub) servePair(w http.ResponseWriter, r *http.Request) {
@@ -147,9 +164,10 @@ func (h *Hub) run(ctx context.Context, conn *websocket.Conn, id int64, s *sessio
 		return errors.New("expected hello")
 	}
 	log.Info("agent connected", "applied_rev", hello.Hello.AppliedRev, "version", hello.Hello.Version)
+	h.setOff(s, hello.Hello.Off)
 
 	readErr := make(chan error, 1)
-	go func() { readErr <- h.readAcks(ctx, conn, id, log) }()
+	go func() { readErr <- h.readMessages(ctx, conn, id, s, log) }()
 
 	sent := hello.Hello.AppliedRev
 	push := func() error {
@@ -194,11 +212,15 @@ func (h *Hub) run(ctx context.Context, conn *websocket.Conn, id int64, s *sessio
 	}
 }
 
-func (h *Hub) readAcks(ctx context.Context, conn *websocket.Conn, id int64, log *slog.Logger) error {
+func (h *Hub) readMessages(ctx context.Context, conn *websocket.Conn, id int64, s *session, log *slog.Logger) error {
 	for {
 		var m frp.Message
 		if err := wsjson.Read(ctx, conn, &m); err != nil {
 			return err
+		}
+		if m.Type == frp.TypeLocal && m.Local != nil {
+			h.setOff(s, m.Local.Off)
+			continue
 		}
 		if m.Type != frp.TypeAck || m.Ack == nil {
 			continue

@@ -6,12 +6,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/coder/websocket"
@@ -24,6 +25,7 @@ const (
 	maxBackoff  = time.Minute
 	dialTimeout = 15 * time.Second
 	maxMessage  = 1 << 20
+	localPoll   = time.Second
 )
 
 // Credentials are written by `frpdash connect` and read by the agent.
@@ -102,19 +104,23 @@ type Agent struct {
 
 	frpcBin string
 	frpc    *frp.Process
+	changed chan struct{} // signals session that off changed
+
+	mu      sync.Mutex // guards the fields below; config changes come from the server and from this machine
 	started bool
-	applied int64
+	current frp.Desired // Rev 0: nothing received yet
+	off     []frp.Switch
 }
 
 // New builds an Agent storing its frpc binary and config under dataDir.
 // version is the frpdash build it reports to the server.
 func New(creds Credentials, dataDir, version string, log *slog.Logger) *Agent {
 	return &Agent{creds: creds, dataDir: dataDir, version: version, installer: frp.NewInstaller(filepath.Join(dataDir, "bin")),
-		log: log.With("component", "agent", "client", creds.ClientName)}
+		changed: make(chan struct{}, 1),
+		log:     log.With("component", "agent", "client", creds.ClientName)}
 }
 
 func (a *Agent) configPath() string { return filepath.Join(a.dataDir, "frpc.toml") }
-func (a *Agent) statePath() string  { return filepath.Join(a.dataDir, "state.json") }
 
 // Run installs frpc, restores the last applied config and keeps a
 // connection to the server until ctx ends.
@@ -130,11 +136,14 @@ func (a *Agent) Run(ctx context.Context) error {
 
 	// Restart frpc with the last applied state, so tunnels survive while the
 	// server is unreachable.
-	if st, err := a.loadState(); err == nil {
-		a.applied = st.Rev
-		a.startFRPC(ctx)
-		a.log.Info("restored last config", "rev", st.Rev)
+	if st, err := a.creds.loadState(a.dataDir); err == nil {
+		if err := a.apply(ctx, st); err != nil {
+			a.log.Error("restore last config", "rev", st.Rev, "err", err)
+		} else {
+			a.log.Info("restored last config", "rev", st.Rev)
+		}
 	}
+	go a.watchLocal(ctx)
 
 	backoff := time.Second
 	for ctx.Err() == nil {
@@ -198,11 +207,16 @@ func (a *Agent) session(ctx context.Context) error {
 	defer conn.CloseNow() //nolint:errcheck // best effort
 	conn.SetReadLimit(maxMessage)
 
+	rev, off := a.status()
 	if err := wsjson.Write(ctx, conn, frp.Message{Type: frp.TypeHello,
-		Hello: &frp.Hello{AppliedRev: a.applied, Version: a.version}}); err != nil {
+		Hello: &frp.Hello{AppliedRev: rev, Version: a.version, Off: off}}); err != nil {
 		return err
 	}
-	a.log.Info("connected to server", "applied_rev", a.applied)
+	a.log.Info("connected to server", "applied_rev", rev)
+
+	sctx, stop := context.WithCancel(ctx)
+	defer stop()
+	go a.reportLocal(sctx, conn)
 
 	for {
 		var m frp.Message
@@ -226,10 +240,103 @@ func (a *Agent) session(ctx context.Context) error {
 	}
 }
 
-// apply renders, verifies and installs a desired state, then (re)starts frpc.
-// A config frpc rejects is never installed.
+// status returns the applied revision and what is turned off here.
+func (a *Agent) status() (int64, []frp.Switch) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.current.Rev, a.off
+}
+
+// reportLocal tells the server about local changes, so the panel can show them.
+func (a *Agent) reportLocal(ctx context.Context, conn *websocket.Conn) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-a.changed:
+			_, off := a.status()
+			if err := wsjson.Write(ctx, conn, frp.Message{Type: frp.TypeLocal, Local: &frp.Local{Off: off}}); err != nil {
+				return // the session ends too; the next hello carries the list
+			}
+		}
+	}
+}
+
+// watchLocal applies what `frpdash on` and `off` change while the agent runs.
+func (a *Agent) watchLocal(ctx context.Context) {
+	tick := time.NewTicker(localPoll)
+	defer tick.Stop()
+	failed := ""
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		err := a.syncLocal(ctx)
+		switch {
+		case err == nil:
+			failed = ""
+		case err.Error() != failed:
+			failed = err.Error()
+			a.log.Error("apply local switches", "err", err)
+		}
+	}
+}
+
+func (a *Agent) syncLocal(ctx context.Context) error {
+	off, err := a.creds.loadOff(a.dataDir)
+	if err != nil {
+		return err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if slices.Equal(off, a.off) {
+		return nil
+	}
+	if a.current.Rev != 0 {
+		if err := a.install(ctx, a.current.Config.Without(off)); err != nil {
+			return err
+		}
+	}
+	a.off = off
+	a.log.Info("applied local switches", "off", len(off))
+	select {
+	case a.changed <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+// apply installs a desired state, minus what is turned off on this machine.
 func (a *Agent) apply(ctx context.Context, d frp.Desired) error {
-	body, err := d.Config.TOML()
+	off, err := a.creds.loadOff(a.dataDir)
+	if err != nil {
+		return err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.install(ctx, d.Config.Without(off)); err != nil {
+		return err
+	}
+	if err := a.creds.saveState(a.dataDir, d); err != nil {
+		return err
+	}
+	if !slices.Equal(off, a.off) {
+		a.off = off
+		select {
+		case a.changed <- struct{}{}:
+		default:
+		}
+	}
+	a.current = d
+	return nil
+}
+
+// install renders and verifies a config, then (re)starts frpc with it. A
+// config frpc rejects is never installed.
+func (a *Agent) install(ctx context.Context, cfg frp.ClientConfig) error {
+	body, err := cfg.TOML()
 	if err != nil {
 		return err
 	}
@@ -244,33 +351,6 @@ func (a *Agent) apply(ctx context.Context, d frp.Desired) error {
 	if err := os.Rename(candidate, a.configPath()); err != nil {
 		return err
 	}
-	if err := a.saveState(d); err != nil {
-		return err
-	}
-	a.applied = d.Rev
 	a.startFRPC(ctx)
 	return nil
-}
-
-func (a *Agent) loadState() (frp.Desired, error) {
-	var st frp.Desired
-	b, err := os.ReadFile(a.statePath())
-	if err != nil {
-		return st, err
-	}
-	if err := json.Unmarshal(b, &st); err != nil {
-		return st, err
-	}
-	if _, err := os.Stat(a.configPath()); err != nil {
-		return st, errors.New("state without config file")
-	}
-	return st, nil
-}
-
-func (a *Agent) saveState(st frp.Desired) error {
-	b, err := json.Marshal(st)
-	if err != nil {
-		return err
-	}
-	return frp.WriteFileAtomic(a.statePath(), b, 0o600)
 }

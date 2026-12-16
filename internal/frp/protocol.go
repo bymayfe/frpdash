@@ -95,6 +95,7 @@ const (
 	TypeHello   = "hello"   // agent -> server, once after connect
 	TypeDesired = "desired" // server -> agent
 	TypeAck     = "ack"     // agent -> server, after applying a desired state
+	TypeLocal   = "local"   // agent -> server, when something was turned on or off on the machine
 )
 
 // Message is the WebSocket envelope; exactly one payload is set.
@@ -103,12 +104,19 @@ type Message struct {
 	Hello   *Hello   `json:"hello,omitempty"`
 	Desired *Desired `json:"desired,omitempty"`
 	Ack     *Ack     `json:"ack,omitempty"`
+	Local   *Local   `json:"local,omitempty"`
 }
 
 // Hello reports what the agent currently runs.
 type Hello struct {
-	AppliedRev int64  `json:"appliedRev"`
-	Version    string `json:"version"`
+	AppliedRev int64    `json:"appliedRev"`
+	Version    string   `json:"version"`
+	Off        []Switch `json:"off,omitempty"`
+}
+
+// Local lists everything currently turned off on the machine.
+type Local struct {
+	Off []Switch `json:"off"`
 }
 
 // Desired is the config the agent should run.

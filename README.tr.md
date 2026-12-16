@@ -134,6 +134,22 @@ Client sayfasında **Add service**:
 - **private**: stcp. VDS'te port açılmaz. Erişecek client'i seç ve onun makinesinde kullanılacak yerel portu
   yaz; o client'te `127.0.0.1:<port>` servise bağlanır.
 
+### 4. Makinenin kendisinden kapatma
+
+Bir client'te neyin çalışacağına o makinede root olan karar verir. O makinede:
+
+```bash
+sudo frpdash              # liste: ok tuşlarıyla seç, Boşluk tek tek açar/kapatır, a hepsini kapatır
+sudo frpdash off ssh      # yalnızca "ssh" servisi
+sudo frpdash off          # hepsi: agent durur, yeniden başlatınca da kapalı kalır
+sudo frpdash on           # yeniden bağlan
+```
+
+Panel böyle kapatılan servisi gösterir ama açacak düğmesi yoktur; oradan adını ya da portunu değiştirmek de açmaz.
+Paneli ele geçiren biri aynı program için yeni bir servis ekleyebilir; bunu yalnızca adsız `sudo frpdash off` önler.
+Her değişiklik frpc'yi yeniden başlatır, bu makinenin diğer tünellerinden geçen bağlantılar da kısa süre kopar. Kendin
+bir tünel üzerinden bağlıysan frpdash önce sorar.
+
 ## Komutlar
 
 | Komut                                                   | Nerede               | Ne yapar                                          |
@@ -142,6 +158,9 @@ Client sayfasında **Add service**:
 | `frpdash passwd <kullanıcı>`                            | Server (VDS, frps)   | Panel parolasını değiştirir (unutulursa kurtarma) |
 | `frpdash connect [--no-install] <kod>`                  | Client (ev PC, frpc) | Eşleşir, agent servisini kurar                    |
 | `frpdash agent`                                         | Client (ev PC, frpc) | frpc'yi yönetir (normalde systemd çalıştırır)     |
+| `frpdash`, `frpdash menu`                               | Client (ev PC, frpc) | Bu makinenin tünelleri, açıp kapatmak için liste  |
+| `frpdash on`, `off` `[ad...]`                           | Client (ev PC, frpc) | Hepsini ya da adı verilen servisleri açar/kapatır |
+| `frpdash status`                                        | Client (ev PC, frpc) | Bu makinenin tünellerini gösterir                 |
 | `frpdash version`                                       | Her yer              | Sürüm                                             |
 
 Bayraklar için `frpdash <komut> -h`. Varsayılan dizinler: sunucu `/var/lib/frpdash`, agent

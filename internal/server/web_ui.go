@@ -25,6 +25,8 @@ const sessionCookie = "frpdash_session"
 // Presence reports which agents are connected.
 type Presence interface {
 	Online(clientID int64) bool
+	// LocalOff lists what is turned off on a connected client's own machine.
+	LocalOff(clientID int64) []frp.Switch
 }
 
 // ProcessStatus reports on the frps child process.
@@ -141,9 +143,20 @@ type clientView struct {
 	Proxies []store.Proxy
 }
 
+type visitorView struct {
+	store.VisitorView
+	LocalOff bool // turned off on the visiting machine
+}
+
+// localSwitch is how the owner's agent names a service.
+func localSwitch(p store.Proxy) frp.Switch {
+	return frp.Proxy{Name: p.Name, Type: p.Type, LocalIP: p.LocalIP, LocalPort: p.LocalPort, RemotePort: p.RemotePort}.Switch()
+}
+
 type proxyView struct {
 	store.Proxy
-	Visitors  []store.VisitorView
+	LocalOff  bool // turned off on the machine that shares it
+	Visitors  []visitorView
 	Grantable []store.Client // clients that could still get access
 }
 
@@ -288,7 +301,7 @@ func (u *UI) loadClients(ctx context.Context, d *pageData) error {
 			d.OnlineCount++
 		}
 		for _, p := range v.Proxies {
-			if p.Mode == store.ModePublic {
+			if p.Mode == store.ModePublic && !frp.IsOff(u.presence.LocalOff(c.ID), localSwitch(p)) {
 				d.PublicCount++
 			}
 		}
@@ -452,14 +465,19 @@ func (u *UI) renderClient(w http.ResponseWriter, r *http.Request, d *pageData, i
 		return
 	}
 	for _, p := range ps {
-		pv := proxyView{Proxy: p}
+		pv := proxyView{Proxy: p, LocalOff: frp.IsOff(u.presence.LocalOff(id), localSwitch(p))}
 		if p.Mode == store.ModePrivate {
-			if pv.Visitors, err = u.fleet.VisitorsOfProxy(ctx, p.ID); err != nil {
+			vs, err := u.fleet.VisitorsOfProxy(ctx, p.ID)
+			if err != nil {
 				u.fail(w, r, err, nil)
 				return
 			}
+			for _, v := range vs {
+				pv.Visitors = append(pv.Visitors, visitorView{VisitorView: v,
+					LocalOff: frp.IsOff(u.presence.LocalOff(v.VisitorClientID), visitorConfig(v).Switch())})
+			}
 			for _, o := range d.Others {
-				if !slices.ContainsFunc(pv.Visitors, func(v store.VisitorView) bool { return v.VisitorClientID == o.ID }) {
+				if !slices.ContainsFunc(pv.Visitors, func(v visitorView) bool { return v.VisitorClientID == o.ID }) {
 					pv.Grantable = append(pv.Grantable, o)
 				}
 			}

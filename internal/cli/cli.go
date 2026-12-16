@@ -31,6 +31,8 @@ type IO struct {
 	IsTerminal bool
 	// ReadPassword reads one line from the terminal without echo.
 	ReadPassword func() ([]byte, error)
+	// RawMode makes Stdin deliver single key presses until restore is called.
+	RawMode func() (restore func(), err error)
 }
 
 // Command is one frpdash subcommand.
@@ -56,6 +58,10 @@ func NewApp(sys IO) *App {
 			&PasswdCommand{io: sys, prompt: p},
 			&ConnectCommand{io: sys},
 			&AgentCommand{io: sys},
+			&MenuCommand{io: sys, service: systemdAgent{}},
+			&StatusCommand{io: sys, service: systemdAgent{}},
+			&SwitchCommand{io: sys, on: true, service: systemdAgent{}},
+			&SwitchCommand{io: sys, on: false, service: systemdAgent{}},
 			&VersionCommand{io: sys},
 		},
 	}
@@ -64,6 +70,9 @@ func NewApp(sys IO) *App {
 // Run executes the subcommand in args (program name excluded) and returns a
 // process exit code.
 func (a *App) Run(ctx context.Context, args []string) int {
+	if len(args) == 0 && a.io.IsTerminal && hasAgent(defaultAgentConfig) {
+		args = []string{"menu"}
+	}
 	if len(args) == 0 {
 		a.usage(a.io.Stderr)
 		return ExitUsage
@@ -115,6 +124,14 @@ func parseFlags(fs *flag.FlagSet, args []string) error {
 		return errUsage
 	}
 	return nil
+}
+
+// localFlagSet has the flags of the commands that control this machine.
+func localFlagSet(name string, sys IO, f *localFlags) *flag.FlagSet {
+	fs := newFlagSet(name, sys.Stderr)
+	fs.StringVar(&f.config, "config", defaultAgentConfig, "agent credentials written by `frpdash connect`")
+	fs.StringVar(&f.dataDir, "data-dir", defaultAgentDataDir, "agent data directory")
+	return fs
 }
 
 func newFlagSet(name string, stderr io.Writer) *flag.FlagSet {

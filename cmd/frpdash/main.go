@@ -23,6 +23,13 @@ func main() {
 		Getenv:       os.Getenv,
 		IsTerminal:   term.IsTerminal(fd),
 		ReadPassword: func() ([]byte, error) { return term.ReadPassword(fd) },
+		RawMode: func() (func(), error) {
+			old, err := term.MakeRaw(fd)
+			if err != nil {
+				return nil, err
+			}
+			return func() { _ = term.Restore(fd, old) }, nil
+		},
 	}).Run(ctx, os.Args[1:])
 	stop()
 	os.Exit(code)

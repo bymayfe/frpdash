@@ -545,15 +545,19 @@ func (s *FleetService) DesiredConfig(ctx context.Context, clientID int64) (int64
 			return err
 		}
 		for _, v := range visitors {
-			cfg.Visitors = append(cfg.Visitors, frp.Visitor{
-				Name: v.OwnerName + "-" + v.ProxyName, ServerUser: v.OwnerName, ServerName: v.ProxyName,
-				SecretKey: v.SecretKey, BindAddr: defaultLocalIP, BindPort: v.BindPort,
-				UseEncryption: opts.UseEncryption, UseCompression: opts.UseCompression,
-			})
+			fv := visitorConfig(v)
+			fv.UseEncryption, fv.UseCompression = opts.UseEncryption, opts.UseCompression
+			cfg.Visitors = append(cfg.Visitors, fv)
 		}
 		return nil
 	})
 	return rev, cfg, err
+}
+
+// visitorConfig is the frpc visitor for a grant, before transport options.
+func visitorConfig(v store.VisitorView) frp.Visitor {
+	return frp.Visitor{Name: v.OwnerName + "-" + v.ProxyName, ServerUser: v.OwnerName, ServerName: v.ProxyName,
+		SecretKey: v.SecretKey, BindAddr: defaultLocalIP, BindPort: v.BindPort}
 }
 
 func randomHex(n int) (string, error) {

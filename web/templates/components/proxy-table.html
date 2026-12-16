@@ -24,6 +24,13 @@
             </div>
           </div>
 
+          {{ if .LocalOff }}
+            <p class="mb-4 text-sm text-wait">
+              Turned off on {{ $.Client.Name }} itself. It can only be turned on there:
+              <code>sudo frpdash</code>
+            </p>
+          {{ end }}
+
           {{ if eq .Mode "public" }}
             {{ template "route" (dict
               "Mode" "public"
@@ -59,6 +66,9 @@
             "To" $.Client.Name
             "ToAddr" $to)
           }}
+          {{ if .LocalOff }}
+            <p class="mt-1 text-xs text-wait">Turned off on {{ .ClientName }} itself.</p>
+          {{ end }}
         </div>
         <form
           method="post"

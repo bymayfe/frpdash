@@ -135,15 +135,34 @@ On the client page, **Add service**:
 - **private**: stcp. No port is opened on the VDS. Pick the client that may access it and the local port to use on
   that machine; on that client, `127.0.0.1:<port>` connects to the service.
 
+### 4. Turning things off on the machine itself
+
+Whoever has root on a client decides what runs there. On that machine:
+
+```bash
+sudo frpdash              # a list: choose with the arrow keys, Space turns one on or off, a turns off everything
+sudo frpdash off ssh      # only the service "ssh"
+sudo frpdash off          # everything: the agent stops and stays stopped after a restart
+sudo frpdash on           # connect again
+```
+
+The panel shows a service turned off this way but has no button to turn it on, and renaming it or changing its port
+there does not either. Someone who controls the panel could still add a new service for the same program; only
+`sudo frpdash off` without a name rules that out. Each change restarts frpc, so connections through this machine's
+other tunnels drop for a moment. If you are connected through a tunnel yourself, frpdash asks first.
+
 ## Commands
 
-| Command                                                 | Where                  | What it does                                     |
-| ------------------------------------------------------- | ---------------------- | ------------------------------------------------ |
-| `frpdash server [--install-service] [--public-host IP]` | Server (VDS, frps)     | Panel + client connections + frps                |
-| `frpdash passwd <user>`                                 | Server (VDS, frps)     | Changes a panel password (recovery if forgotten) |
-| `frpdash connect [--no-install] <code>`                 | Client (home PC, frpc) | Pairs and installs the agent service             |
-| `frpdash agent`                                         | Client (home PC, frpc) | Manages frpc (normally run by systemd)           |
-| `frpdash version`                                       | Anywhere               | Version                                          |
+| Command                                                 | Where                  | What it does                                       |
+| ------------------------------------------------------- | ---------------------- | -------------------------------------------------- |
+| `frpdash server [--install-service] [--public-host IP]` | Server (VDS, frps)     | Panel + client connections + frps                  |
+| `frpdash passwd <user>`                                 | Server (VDS, frps)     | Changes a panel password (recovery if forgotten)   |
+| `frpdash connect [--no-install] <code>`                 | Client (home PC, frpc) | Pairs and installs the agent service               |
+| `frpdash agent`                                         | Client (home PC, frpc) | Manages frpc (normally run by systemd)             |
+| `frpdash`, `frpdash menu`                               | Client (home PC, frpc) | List of this machine's tunnels, to turn on and off |
+| `frpdash on`, `off` `[name...]`                         | Client (home PC, frpc) | Turns everything, or the named services, on or off |
+| `frpdash status`                                        | Client (home PC, frpc) | Shows this machine's tunnels                       |
+| `frpdash version`                                       | Anywhere               | Version                                            |
 
 Flags: `frpdash <command> -h`. Default directories: server `/var/lib/frpdash`, agent `/var/lib/frpdash-agent`.
 Logs: `journalctl -u frpdash-server` / `journalctl -u frpdash-agent` (frps/frpc output is included).
