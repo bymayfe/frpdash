@@ -1,0 +1,65 @@
+{{ define "title" }}Edit {{ .Proxy.Name }} · frpdash{{ end }}
+
+{{ define "content" }}
+  {{ template "page-header" (dict "Title" "Edit service" "Note" .Proxy.Mode) }}
+
+
+  <form method="post" action="/proxies/{{ .Proxy.ID }}" class="card grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <label class="field sm:col-span-2">
+      Name
+      <input class="input" name="name" pattern="[a-z0-9][a-z0-9_\-]{0,31}" value="{{ .Proxy.Name }}" required />
+    </label>
+
+    <label class="field">
+      Local IP
+      <input class="input" name="local_ip" value="{{ .Proxy.LocalIP }}" />
+      <span class="hint">Where the program listens on this machine; usually 127.0.0.1.</span>
+    </label>
+
+    <label class="field">
+      Local port
+      <input
+        class="input"
+        name="local_port"
+        type="number"
+        min="1"
+        max="65535"
+        value="{{ with .Proxy.LocalPort }}{{ . }}{{ end }}"
+        required
+      />
+      <span class="hint">The program's port on this machine, e.g. 22 for SSH.</span>
+    </label>
+
+    {{ if eq .Proxy.Mode "public" }}
+      <label class="field">
+        Protocol
+        <select class="input" name="type">
+          <option {{ if eq .Proxy.Type "tcp" }}selected{{ end }}>tcp</option>
+          <option {{ if eq .Proxy.Type "udp" }}selected{{ end }}>udp</option>
+        </select>
+      </label>
+
+      <label class="field">
+        VDS port
+        <input
+          class="input"
+          name="remote_port"
+          type="number"
+          min="1"
+          max="65535"
+          placeholder="auto"
+          value="{{ with .Proxy.RemotePort }}{{ . }}{{ end }}"
+        />
+        <span class="hint">Empty picks the next free one. The firewall follows the change.</span>
+      </label>
+    {{ end }}
+
+
+    <p class="muted text-sm sm:col-span-2">Open connections through this service may drop when you save.</p>
+
+    <div class="flex gap-2 sm:col-span-2">
+      <button class="btn btn-primary">Save</button>
+      <a class="btn" href="/clients/{{ .Proxy.ClientID }}">Cancel</a>
+    </div>
+  </form>
+{{ end }}

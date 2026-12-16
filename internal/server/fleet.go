@@ -213,48 +213,92 @@ func bumpAll(ctx context.Context, r *store.Repos, ids []int64) error {
 	return nil
 }
 
-// ProxyInput describes a new service.
+// ProxyInput describes a new service, or the new values of an existing one.
 type ProxyInput struct {
 	Name       string
-	Mode       string // store.ModePublic or store.ModePrivate
+	Mode       string // store.ModePublic or store.ModePrivate; ignored on update
 	Type       string // tcp or udp for public; ignored for private (stcp)
 	LocalIP    string // default 127.0.0.1
 	LocalPort  int
 	RemotePort int // public only; 0 picks a free port
 }
 
-// AddProxy validates and stores a service, allocating a remote port for
-// public ones, and bumps the client's desired revision.
-func (s *FleetService) AddProxy(ctx context.Context, clientID int64, in ProxyInput) (store.Proxy, error) {
+// apply validates the input and copies it to p, whose Mode is already set. The
+// remote port is left to allocPort.
+func (in ProxyInput) apply(p *store.Proxy) error {
 	if err := validateName("service", in.Name); err != nil {
-		return store.Proxy{}, err
+		return err
 	}
 	if in.LocalIP == "" {
 		in.LocalIP = defaultLocalIP
 	}
 	if net.ParseIP(in.LocalIP) == nil {
-		return store.Proxy{}, invalidf("local IP %q is not an IP address", in.LocalIP)
+		return invalidf("local IP %q is not an IP address", in.LocalIP)
 	}
 	if in.LocalPort < 1 || in.LocalPort > 65535 {
-		return store.Proxy{}, invalidf("local port must be 1-65535")
+		return invalidf("local port must be 1-65535")
 	}
-	p := store.Proxy{ClientID: clientID, Name: in.Name, Mode: in.Mode, LocalIP: in.LocalIP,
-		LocalPort: in.LocalPort, Enabled: true}
-	switch in.Mode {
+	switch p.Mode {
 	case store.ModePublic:
 		if in.Type != store.TypeTCP && in.Type != store.TypeUDP {
-			return store.Proxy{}, invalidf("public services are tcp or udp")
+			return invalidf("public services are tcp or udp")
 		}
 		p.Type = in.Type
 	case store.ModePrivate:
 		p.Type = store.TypeSTCP
+	default:
+		return invalidf("mode must be public or private")
+	}
+	p.Name, p.LocalIP, p.LocalPort = in.Name, in.LocalIP, in.LocalPort
+	return nil
+}
+
+// allocPort checks the VDS port the user picked for a public service, or picks
+// a free one when want is 0.
+func (s *FleetService) allocPort(ctx context.Context, r *store.Repos, g Global, c store.Client, typ string, want int) (int, error) {
+	used, err := r.Proxies.UsedRemotePorts(ctx, typ)
+	if err != nil {
+		return 0, err
+	}
+	alloc := s.allocator(g)
+	if s.host != nil {
+		alloc.WithBusy(func(port int) bool { return s.host.InUse(typ, port) })
+	}
+	if want == 0 {
+		want, err = alloc.Pick(clientRange(c), used)
+	} else {
+		err = alloc.Check(want, clientRange(c), used)
+	}
+	if err != nil {
+		return 0, invalidf("%v", err)
+	}
+	return want, nil
+}
+
+// proxyConflict turns the store's unique errors into messages for the user.
+func proxyConflict(err error, name string) error {
+	switch {
+	case errors.Is(err, store.ErrNameTaken):
+		return invalidf("this client already has a service named %q", name)
+	case errors.Is(err, store.ErrPortTaken):
+		return invalidf("%v", ErrInUse)
+	}
+	return err
+}
+
+// AddProxy validates and stores a service, allocating a remote port for
+// public ones, and bumps the client's desired revision.
+func (s *FleetService) AddProxy(ctx context.Context, clientID int64, in ProxyInput) (store.Proxy, error) {
+	p := store.Proxy{ClientID: clientID, Mode: in.Mode, Enabled: true}
+	if err := in.apply(&p); err != nil {
+		return store.Proxy{}, err
+	}
+	if p.Mode == store.ModePrivate {
 		sk, err := randomHex(16)
 		if err != nil {
 			return store.Proxy{}, err
 		}
 		p.SecretKey = sk
-	default:
-		return store.Proxy{}, invalidf("mode must be public or private")
 	}
 
 	g, err := s.Global(ctx)
@@ -267,21 +311,8 @@ func (s *FleetService) AddProxy(ctx context.Context, clientID int64, in ProxyInp
 			return err
 		}
 		if p.Mode == store.ModePublic {
-			used, err := r.Proxies.UsedRemotePorts(ctx, p.Type)
-			if err != nil {
+			if p.RemotePort, err = s.allocPort(ctx, r, g, c, p.Type, in.RemotePort); err != nil {
 				return err
-			}
-			alloc := s.allocator(g)
-			if s.host != nil {
-				alloc.WithBusy(func(port int) bool { return s.host.InUse(p.Type, port) })
-			}
-			if in.RemotePort == 0 {
-				p.RemotePort, err = alloc.Pick(clientRange(c), used)
-			} else {
-				p.RemotePort, err = in.RemotePort, alloc.Check(in.RemotePort, clientRange(c), used)
-			}
-			if err != nil {
-				return invalidf("%v", err)
 			}
 		}
 		if p, err = r.Proxies.Create(ctx, p); err != nil {
@@ -290,16 +321,61 @@ func (s *FleetService) AddProxy(ctx context.Context, clientID int64, in ProxyInp
 		_, err = r.Clients.BumpDesiredRev(ctx, clientID)
 		return err
 	})
-	switch {
-	case errors.Is(err, store.ErrNameTaken):
-		return p, invalidf("this client already has a service named %q", in.Name)
-	case errors.Is(err, store.ErrPortTaken):
-		return p, invalidf("%v", ErrInUse)
-	case err != nil:
-		return p, err
+	if err != nil {
+		return p, proxyConflict(err, in.Name)
 	}
 	s.notify(clientID)
 	return p, nil
+}
+
+// UpdateProxy changes a service's name, protocol, local address or VDS port and
+// updates its owner and visitors. The mode cannot change.
+func (s *FleetService) UpdateProxy(ctx context.Context, proxyID int64, in ProxyInput) error {
+	g, err := s.Global(ctx)
+	if err != nil {
+		return err
+	}
+	var changed []int64
+	err = s.db.InTx(ctx, func(r *store.Repos) error {
+		p, err := r.Proxies.Get(ctx, proxyID)
+		if err != nil {
+			return err
+		}
+		old := p
+		if err := in.apply(&p); err != nil {
+			return err
+		}
+		// An unchanged port is in use by this very service, so it is not checked.
+		if p.Mode == store.ModePublic && (p.Type != old.Type || in.RemotePort != old.RemotePort) {
+			c, err := r.Clients.Get(ctx, p.ClientID)
+			if err != nil {
+				return err
+			}
+			if p.RemotePort, err = s.allocPort(ctx, r, g, c, p.Type, in.RemotePort); err != nil {
+				return err
+			}
+		}
+		if p == old {
+			return nil
+		}
+		if err := r.Proxies.Update(ctx, p); err != nil {
+			return err
+		}
+		vs, err := r.Proxies.VisitorsOfProxy(ctx, proxyID)
+		if err != nil {
+			return err
+		}
+		changed = append(changed, p.ClientID)
+		for _, v := range vs {
+			changed = append(changed, v.VisitorClientID)
+		}
+		return bumpAll(ctx, r, changed)
+	})
+	if err != nil {
+		return proxyConflict(err, in.Name)
+	}
+	s.notify(changed...)
+	return nil
 }
 
 // Proxy returns one service.

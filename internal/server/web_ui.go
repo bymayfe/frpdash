@@ -56,7 +56,7 @@ type UI struct {
 func NewUI(a *AuthService, f *FleetService, p Presence, frps ProcessStatus, cfg UIConfig, log *slog.Logger) (*UI, error) {
 	u := &UI{auth: a, fleet: f, presence: p, frps: frps, cfg: cfg, log: log.With("component", "ui"),
 		pages: map[string]*template.Template{}, limiter: newLoginLimiter()}
-	for _, name := range []string{"login", "clients", "client-new", "pair", "client", "settings"} {
+	for _, name := range []string{"login", "clients", "client-new", "pair", "client", "proxy-edit", "settings"} {
 		t, err := parsePage(name)
 		if err != nil {
 			return nil, err
@@ -86,6 +86,8 @@ func (u *UI) Handler() http.Handler {
 		"POST /clients/{id}/pair":                  u.pairClient,
 		"GET /clients/{id}/pair-status":            u.pairStatus,
 		"POST /clients/{id}/proxies":               u.addProxy,
+		"GET /proxies/{id}/edit":                   u.editProxyPage,
+		"POST /proxies/{id}":                       u.updateProxy,
 		"POST /proxies/{id}/delete":                u.deleteProxy,
 		"POST /proxies/{id}/visitors":              u.grantVisitor,
 		"POST /proxies/{id}/visitors/{cid}/delete": u.revokeVisitor,
@@ -106,6 +108,7 @@ type pageData struct {
 	Clients    []clientView
 	Client     clientView
 	Proxies    []proxyView
+	Proxy      store.Proxy // the service being edited
 	Others     []store.Client
 	Global     Global
 	PublicHost string
@@ -190,6 +193,7 @@ func (u *UI) requireUser(h func(http.ResponseWriter, *http.Request, *pageData)) 
 // flashes maps fixed keys to messages, so the query string cannot inject text.
 var flashes = map[string]string{
 	"proxy-added":     "Service added. The agent picks it up within seconds.",
+	"proxy-updated":   "Service updated. The agent picks it up within seconds.",
 	"proxy-deleted":   "Service deleted.",
 	"visitor-granted": "Access granted.",
 	"visitor-revoked": "Access revoked.",
@@ -444,10 +448,7 @@ func (u *UI) addProxy(w http.ResponseWriter, r *http.Request, d *pageData) {
 		http.NotFound(w, r)
 		return
 	}
-	_, err := u.fleet.AddProxy(r.Context(), id, ProxyInput{
-		Name: r.FormValue("name"), Mode: r.FormValue("mode"), Type: r.FormValue("type"),
-		LocalIP: r.FormValue("local_ip"), LocalPort: formInt(r, "local_port"), RemotePort: formInt(r, "remote_port"),
-	})
+	_, err := u.fleet.AddProxy(r.Context(), id, proxyInput(r))
 	if err != nil {
 		u.fail(w, r, err, func(msg string) {
 			d.Error = msg
@@ -456,6 +457,40 @@ func (u *UI) addProxy(w http.ResponseWriter, r *http.Request, d *pageData) {
 		return
 	}
 	redirect(w, r, "/clients/"+strconv.FormatInt(id, 10)+"?ok=proxy-added")
+}
+
+func proxyInput(r *http.Request) ProxyInput {
+	return ProxyInput{
+		Name: r.FormValue("name"), Mode: r.FormValue("mode"), Type: r.FormValue("type"),
+		LocalIP: r.FormValue("local_ip"), LocalPort: formInt(r, "local_port"), RemotePort: formInt(r, "remote_port"),
+	}
+}
+
+func (u *UI) editProxyPage(w http.ResponseWriter, r *http.Request, d *pageData) {
+	p, ok := u.proxyOwner(w, r)
+	if !ok {
+		return
+	}
+	d.Proxy = p
+	u.render(w, "proxy-edit", "base", http.StatusOK, d)
+}
+
+func (u *UI) updateProxy(w http.ResponseWriter, r *http.Request, d *pageData) {
+	p, ok := u.proxyOwner(w, r)
+	if !ok {
+		return
+	}
+	in := proxyInput(r)
+	if err := u.fleet.UpdateProxy(r.Context(), p.ID, in); err != nil {
+		u.fail(w, r, err, func(msg string) {
+			// Keep what the user typed.
+			p.Name, p.Type, p.LocalIP, p.LocalPort, p.RemotePort = in.Name, in.Type, in.LocalIP, in.LocalPort, in.RemotePort
+			d.Error, d.Proxy = msg, p
+			u.render(w, "proxy-edit", "base", http.StatusUnprocessableEntity, d)
+		})
+		return
+	}
+	redirect(w, r, clientURL(p.ClientID, "proxy-updated"))
 }
 
 // proxyOwner loads a proxy for the {id} path value.

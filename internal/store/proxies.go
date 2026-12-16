@@ -86,13 +86,33 @@ func (r *ProxyRepo) Create(ctx context.Context, p Proxy) (Proxy, error) {
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.ClientID, p.Name, p.Mode, p.Type, p.LocalIP, p.LocalPort, remote, sk, p.Overrides, p.Enabled, p.CreatedAt.Unix())
 	if err != nil {
-		return Proxy{}, mapUnique(err, map[string]error{
-			"proxies.client_id, proxies.name":   ErrNameTaken,
-			"proxies.type, proxies.remote_port": ErrPortTaken,
-		})
+		return Proxy{}, mapProxyConflict(err)
 	}
 	p.ID, err = res.LastInsertId()
 	return p, err
+}
+
+// Update saves a proxy's name, type, local address and remote port. The mode,
+// secret key and owner stay as created. Conflicts are reported as in Create.
+func (r *ProxyRepo) Update(ctx context.Context, p Proxy) error {
+	var remote any
+	if p.RemotePort != 0 {
+		remote = p.RemotePort
+	}
+	res, err := r.q.ExecContext(ctx, `UPDATE proxies
+		SET name = ?, type = ?, local_ip = ?, local_port = ?, remote_port = ? WHERE id = ?`,
+		p.Name, p.Type, p.LocalIP, p.LocalPort, remote, p.ID)
+	if err != nil {
+		return mapProxyConflict(err)
+	}
+	return rowsAffectedOrNotFound(res, nil)
+}
+
+func mapProxyConflict(err error) error {
+	return mapUnique(err, map[string]error{
+		"proxies.client_id, proxies.name":   ErrNameTaken,
+		"proxies.type, proxies.remote_port": ErrPortTaken,
+	})
 }
 
 // Get returns a proxy or ErrNotFound.
