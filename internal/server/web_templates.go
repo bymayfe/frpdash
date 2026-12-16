@@ -17,9 +17,14 @@ import (
 // Every page is parsed together with all layouts and components, so any page
 // can use any component.
 
+// Build is the version shown in the panel footer. The command line sets it
+// before the server starts.
+var Build = "dev"
+
 // funcs are available in every template.
 var funcs = template.FuncMap{
-	"dict": dict,
+	"dict":  dict,
+	"build": func() string { return Build },
 }
 
 // parsePage parses one page with the shared layouts and components.

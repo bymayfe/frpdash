@@ -12,16 +12,18 @@
       <link rel="stylesheet" href="/static/app.css" />
       <script src="/static/htmx.min.js" defer></script>
     </head>
-    <body class="min-h-screen">
+    <body class="flex min-h-screen flex-col">
       {{ if .User }}
         {{ template "nav" .User }}
       {{ end }}
 
 
-      <main class="mx-auto max-w-5xl px-6 py-8">
+      <main class="mx-auto w-full max-w-5xl flex-1 px-6 py-8">
         {{ template "alerts" . }}
         {{ block "content" . }}{{ end }}
       </main>
+
+      <footer class="muted px-6 py-4 text-center text-xs">frpdash {{ build }} · made by MayFe</footer>
     </body>
   </html>
 {{ end }}

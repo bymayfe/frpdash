@@ -88,6 +88,7 @@ func (c *ServerCommand) Run(ctx context.Context, args []string) error {
 	if install {
 		return c.install(ctx, cfg, server.NewSetupService(db, accounts, cfg.DataDir))
 	}
+	server.Build = Version + " (built " + Date + ")"
 	return c.serve(ctx, cfg, db, accounts, newLogger(c.io))
 }
 
