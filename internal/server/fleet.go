@@ -107,7 +107,6 @@ func (s *FleetService) ServerConfig(ctx context.Context) (frp.ServerConfig, erro
 	}
 	return frp.ServerConfig{
 		BindAddr: "0.0.0.0", BindPort: g.BindPort, Token: g.Token,
-		AllowPorts: []frp.PortRange{g.PortRange},
 	}, nil
 }
 

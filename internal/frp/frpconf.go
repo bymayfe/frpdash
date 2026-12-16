@@ -210,12 +210,13 @@ func (c ClientConfig) TOML() ([]byte, error) {
 	return toml.Marshal(f)
 }
 
-// ServerConfig is the frps configuration.
+// ServerConfig is the frps configuration. It sets no allowPorts: the panel
+// decides which ports services may use, and ports picked by hand may lie
+// outside the automatic range.
 type ServerConfig struct {
-	BindAddr   string
-	BindPort   int
-	Token      string
-	AllowPorts []PortRange
+	BindAddr string
+	BindPort int
+	Token    string
 }
 
 // Validate checks every field frps will see.
@@ -228,11 +229,6 @@ func (s ServerConfig) Validate() error {
 	}
 	if !validSecret(s.Token) {
 		return errors.New("invalid token")
-	}
-	for _, r := range s.AllowPorts {
-		if err := r.Validate(); err != nil {
-			return err
-		}
 	}
 	return nil
 }
@@ -248,9 +244,6 @@ func (s ServerConfig) TOML() ([]byte, error) {
 		KCPBindPort: s.BindPort, // UDP, so it can share the number; used by protocol "kcp"
 		Auth:        authSection{Method: "token", Token: s.Token},
 		Log:         logSection{To: "console", Level: "info", DisablePrintColor: true},
-	}
-	for _, r := range s.AllowPorts {
-		f.AllowPorts = append(f.AllowPorts, portsRange{Start: r.Min, End: r.Max})
 	}
 	return toml.Marshal(f)
 }
@@ -269,12 +262,11 @@ type (
 		Visitors      []frpcVisitor   `toml:"visitors,omitempty"`
 	}
 	frpsFile struct {
-		BindAddr    string       `toml:"bindAddr"`
-		BindPort    int          `toml:"bindPort"`
-		KCPBindPort int          `toml:"kcpBindPort"`
-		Auth        authSection  `toml:"auth"`
-		AllowPorts  []portsRange `toml:"allowPorts,omitempty"`
-		Log         logSection   `toml:"log"`
+		BindAddr    string      `toml:"bindAddr"`
+		BindPort    int         `toml:"bindPort"`
+		KCPBindPort int         `toml:"kcpBindPort"`
+		Auth        authSection `toml:"auth"`
+		Log         logSection  `toml:"log"`
 	}
 	authSection struct {
 		Method string `toml:"method"`
@@ -311,9 +303,5 @@ type (
 		BindAddr   string         `toml:"bindAddr"`
 		BindPort   int            `toml:"bindPort"`
 		Transport  proxyTransport `toml:"transport"`
-	}
-	portsRange struct {
-		Start int `toml:"start"`
-		End   int `toml:"end"`
 	}
 )
